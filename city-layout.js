@@ -1,9 +1,10 @@
-const gridColumns=16, gridRows=16, blockWidth=2.25, blockDepth=1.875;
+﻿const gridColumns=16, gridRows=16, blockWidth=2.25, blockDepth=1.875;
 const halfWidth=gridColumns*blockWidth/2, halfDepth=gridRows*blockDepth/2;
-function createCity(){
+function createCity(project=null, random=Math.random){
  const sites=[];
  const faces=[], paths=[];
- const riverX=y=>4.6+1.2*Math.sin(.42*y);
+ const riverOffset=project==='harbour'?1.8:4.6;
+ const riverX=y=>riverOffset+1.2*Math.sin(.42*y);
  function elevation(x,y){
    const hill=.95*Math.exp(-((x+5)**2+(y-3)**2)/13)+.56*Math.exp(-((x+3)**2+(y+6)**2)/10);
    const valley=.28*Math.exp(-((x-riverX(y))**2)/1.8);
@@ -40,10 +41,13 @@ function createCity(){
  // A repeatable mix of courtyard blocks, mid-rise offices and downtown towers.
  for(let col=0;col<gridColumns;col++)for(let row=0;row<gridRows;row++)for(let lot=0;lot<2;lot++){
    const x=-halfWidth+(col+.27+.46*lot)*blockWidth,y=-halfDepth+(row+.5)*blockDepth;
-   const seed=(col*37+row*17+lot*61)%101;
+   const seed=project?Math.floor(random()*101):(col*37+row*17+lot*61)%101;
    if(Math.abs(x-riverX(y))<1.1)continue;
    const id=String.fromCharCode(65+col)+(row+1)+(lot?'b':'a');
-   if(Math.hypot(x,y)<1.8||seed%11===0){
+   const parkZone=project==='alder'?Math.abs(x)<1.5&&Math.abs(y)<5:
+       project==='harbour'?Math.abs(x-riverX(y))<2.5&&Math.abs(y)<5:
+       Math.hypot(x,y)<1.8;
+   if(parkZone||seed%11===0){
      const footprint=[[-.42,-.76],[.42,-.76],[.42,.76],[-.42,.76]].map(([u,v])=>ground(x+u,y+v,.045));
      sites.push({id,x,y,type:'lot',w:.42,d:.76,z:elevation(x,y)+.06,footprint});
      continue;

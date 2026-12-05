@@ -32,7 +32,22 @@
     <footer><span role="status" id="status"></span><small>Click to select · Drag to orbit · Shift-drag to pan · Scroll to zoom</small></footer></div>`;
     const $ = id => root.getElementById(id);
     const canvas = root.querySelector('canvas'), ctx = canvas.getContext('2d');
-    const city = createCity();
+    const project=this.dataset.project;
+    const storageKey=project?'groveform:project:'+project+':v1':'groveform:green-studio:v1';
+    let seed=crypto.getRandomValues(new Uint32Array(1))[0];
+    if(project){
+      try{
+        const savedSeed=localStorage.getItem(storageKey+':seed');
+        if(savedSeed!==null && /^\d+$/.test(savedSeed))seed=Number(savedSeed)>>>0;
+        else localStorage.setItem(storageKey+':seed',String(seed));
+      }catch{}
+      root.querySelector('h1').textContent=this.dataset.name;
+    }
+    function random(){
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+      return seed/4294967296;
+    }
+    const city = createCity(project,random);
     const options = {
       roof:['Green roof','building'], terrace:['Rooftop trees','building'], wall:['Living façade','building'],
       park:['Pocket park','lot'], grove:['Tree grove','lot'], rain:['Rain garden','lot']
@@ -40,8 +55,18 @@
     const sites = new Map(city.sites.map(s=>[s.id,s]));
     const nearest = type => city.sites.filter(s=>s.type===type).sort((a,b)=>Math.hypot(a.x,a.y)-Math.hypot(b.x,b.y))[0];
     let site = nearest('building'), tool='roof', edits={};
-    const storageKey='groveform:green-studio:v1', past=[], future=[];
-    try { const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');
+    const past=[], future=[];
+    if(project){
+      const plants={alder:['grove','park'],harbour:['rain','park'],juniper:['park','grove']}[project];
+      for(const s of city.sites){
+        if(Math.hypot(s.x,s.y)>6)continue;
+        if(s.type==='lot')edits[s.id]={[plants[0]]:2+Math.floor(random()*2),[plants[1]]:1+Math.floor(random()*2)};
+        else if(random()<.32)edits[s.id]={[random()<.65?'roof':'terrace']:1+Math.floor(random()*3)};
+      }
+      site=nearest('lot');tool=plants[0];
+    }
+    try { const raw=localStorage.getItem(storageKey);
+      const saved=raw===null?edits:JSON.parse(raw);edits={};
       for(const [id,features] of Object.entries(saved)){
         for(const [key,n] of Object.entries(features||{})){
           if(sites.has(id)&&options[key]?.[1]===sites.get(id).type&&[1,2,3].includes(n)) (edits[id]??={})[key]=n;

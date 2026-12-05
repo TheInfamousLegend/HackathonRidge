@@ -98,7 +98,13 @@ const projects = [
   ['Harbour Steps','Waterfront','Pocket ponds and seating along a waterfront walk.','harbour'],
   ['Juniper Court','Pocket park','A compact courtyard planted for shade.','juniper']
 ];
-const designers = [['Mira Chen','Landscape architect'],['Amir Khan','Urban planner'],['Jo Rivera','Community designer']];
+const designers = [
+  {name:'Mira Chen', role:'Landscape architect', online:true, lastActive:'Now', fact:'Keeps a sketchbook of rooftop gardens and grows alpine strawberries.'},
+  {name:'Amir Khan', role:'Urban planner', online:false, lastActive:'35 minutes ago', fact:'Cycles along waterfront trails and sketches the benches he finds along the way.'},
+  {name:'Jo Rivera', role:'Community designer', online:false, lastActive:'Yesterday', fact:'Runs a seed swap and can identify local birds by their calls.'}
+];
+const projectRoute = id => 'explore/' + id;
+const projectForRoute = route => projects.find(project=>projectRoute(project[3])===route);
 const main = document.querySelector('main');
 function node(tag, text='', style='') {
   const element = document.createElement(tag);
@@ -160,7 +166,7 @@ function projectCards(entries) {
   for (const project of entries) {
     const [name,type,description,photo] = project;
     const card = node('article','','card');
-    card.append(parkPhoto(photo,'card-photo'),node('small',type),node('h3',name),node('p',description));
+    card.append(parkPhoto(photo,'card-photo'),node('small',type),node('h3',name),node('p',description),link('Open 3D model',projectRoute(photo),'button'));
     grid.append(card);
   }
   return grid;
@@ -178,7 +184,7 @@ function home() {
   for (const file of saved) designs.append(row(file.name,savedDate(file.time)));
   if (!saved.length) designs.append(node('p','You have no saved designs yet.','empty'));
   const circle = sectionPanel('Your circle',friends.length,'friends','Manage friends');
-  for (const friend of friends) circle.append(row(friend,designers.find(([name])=>name===friend)?.[1] || 'Design circle member'));
+  for (const friend of friends) circle.append(row(friend,designers.find(person=>person.name===friend)?.role || 'Design circle member'));
   if (!friends.length) circle.append(node('p','Add a designer from Friends to start your circle.','empty'));
   columns.append(designs,circle);
   const featured = projectCards(projects);
@@ -215,7 +221,9 @@ function directory(page) {
   input.placeholder = {explore:'Search by project name or type',friends:'Find a designer',files:'Search your files'}[page];
   input.setAttribute('aria-label',input.placeholder);
   const results = node('div');
-  main.append(node('h1',pages[page]),input,results);
+  main.append(node('h1',pages[page]));
+  if(page==='friends') main.append(node('p','Meet the sample designers. Activity shown here is fictional.'));
+  main.append(input,results);
   function list() {
     const query = input.value.trim().toLowerCase();
     const matches = value => value.toLowerCase().includes(query);
@@ -223,7 +231,7 @@ function directory(page) {
     if (page === 'explore') grid.append(...projectCards(projects.filter(([name,type])=>matches(name+' '+type))).children);
     if (page === 'files') files().filter(file=>matches(file.name)).forEach(file=>grid.append(fileCard(file)));
     if (page === 'friends') {
-      for (const [name,role] of designers.filter(([name,role])=>matches(name+' '+role))) {
+      for (const {name,role,online,lastActive,fact} of designers.filter(person=>matches(person.name+' '+person.role))) {
         const card = node('article','','card');
         const button = node('button');
         function sync() {
@@ -237,7 +245,7 @@ function directory(page) {
           try { localStorage.setItem('grove-friends',JSON.stringify(updated)); sync(); }
           catch { button.textContent='Browser storage unavailable'; }
         };
-        card.append(node('h3',name),node('p',role),button);
+        card.append(node('small',online?'● Online':'○ Offline'),node('h3',name),node('p',role),node('p',fact),node('p','Last active · '+lastActive),button);
         grid.append(card);
       }
     }
@@ -286,6 +294,7 @@ document.querySelector('#signout').onclick = () => {
   email.focus();
 };
 const greenEditor = document.createElement('green-studio');
+const projectEditors = new Map();
 function render() {
   login.hidden = signedIn;
   document.querySelector('header').hidden = !signedIn;
@@ -296,7 +305,8 @@ function render() {
     return;
   }
   const id = location.hash.slice(1);
-  const page = ['modeling/green','modeling/cube'].includes(id) ? 'modeling' : Object.hasOwn(pages,id) ? id : 'home';
+  const project=projectForRoute(id);
+  const page = project?'explore':['modeling/green','modeling/cube'].includes(id) ? 'modeling' : Object.hasOwn(pages,id) ? id : 'home';
   document.title = pages[page] + ' · Groveform';
   for (const anchor of nav.children) {
     if (anchor.hash === '#' + page) anchor.setAttribute('aria-current','page');
@@ -319,7 +329,15 @@ function render() {
     if (showGreen) workspace.append(greenEditor);
     else renderPlanner(workspace);
   }
-  else directory(page);
+  else if(project){
+    const [name,,,key]=project;
+    if(!projectEditors.has(key)){
+      const editor=document.createElement('green-studio');
+      editor.dataset.project=key;editor.dataset.name=name;
+      projectEditors.set(key,editor);
+    }
+    main.append(link('Back to Explore projects','explore','button'),projectEditors.get(key));
+  } else directory(page);
 }
 window.addEventListener('hashchange',render);
 window.addEventListener('storage',render);
