@@ -61,10 +61,10 @@ const isHttp = location.protocol === "http:" || location.protocol === "https:";
 let plan = newPlan("speers");
 let selected = null;
 let season = "summer";
-let layer = "stress";
+let layer = "plan";
 let mapMode = "proposal";
 let reliefScale = 1.0;
-let showContours = true;
+let showContours = false;
 let camera = { yaw: 0.62, pitch: 0.56, zoom: 1.0 };
 
 let previous = [];
@@ -1254,9 +1254,9 @@ export function renderPlanner(main) {
   const heading = el("section", "", "page-heading");
   const headingCopy = el("div", "", "page-heading-copy");
   headingCopy.append(
-    el("p", "Four-season resilience lab", "eyebrow"),
-    el("h1", "Design a district for every season."),
-    el("p", "Place nature-based solutions, test local climate stress, and see the impact across Oakville and Mississauga."),
+    el("p", "Scenario design", "eyebrow"),
+    el("h1", "District scenario planner"),
+    el("p", "Select a parcel to inspect its baseline or choose a tool to apply an intervention."),
     el("p", "Illustrative planning scenario only—not a parcel survey, forecast, engineering design, or official municipal estimate.", "plan-guide"),
   );
   const headingContext = el("div", "", "heading-context");

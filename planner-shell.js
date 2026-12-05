@@ -10,7 +10,10 @@ import {
   renderDemoTour,
 } from "./planner.js";
 
+import {openAtlas} from "./atlas/view.js";
+let closeAtlas;
 const pages = {
+  atlas: ["Site survey","Speers Road survey"],
   planner: ["Planner", "CanopyGrid Planner"],
   impact: ["District impact", "District impact"],
   saved: ["Saved plans", "Saved plans"],
@@ -33,6 +36,7 @@ document.querySelector("#copy-plan-link").addEventListener("click", copyPlanLink
 document.querySelector("#demo-tour").addEventListener("click", startDemoTour);
 
 function render() {
+  closeAtlas?.(); closeAtlas=null;
   const requested = location.hash.slice(1);
   const isSharedPlan = requested.startsWith("plan=");
   if (isSharedPlan && requested !== lastHash) loadSharedPlan(requested.slice(5));
@@ -40,7 +44,7 @@ function render() {
     ? "planner"
     : Object.hasOwn(pages, requested)
       ? requested
-      : "planner";
+      : "atlas";
   if (!isSharedPlan && requested !== page) history.replaceState(null, "", `#${page}`);
   lastHash = requested;
 
@@ -50,7 +54,9 @@ function render() {
     else link.removeAttribute("aria-current");
   }
 
-  if (page === "planner") renderPlanner(main);
+  document.body.classList.toggle("survey-active",page === "atlas");
+  if (page === "atlas") closeAtlas=openAtlas(main);
+  else if (page === "planner") renderPlanner(main);
   else if (page === "impact") renderImpact(main);
   else if (page === "saved") renderSavedPlans(main);
   else renderMethodology(main);

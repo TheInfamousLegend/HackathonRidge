@@ -245,6 +245,7 @@ export function createApiServer(options = {}) {
         path === '/planner.js' ||
         path === '/planner-shell.js' ||
         path === '/urban-park.jpg' ||
+        path.startsWith('/atlas/') ||
         path.startsWith('/parks/') ||
         path.startsWith('/backend/canopygrid/browser/'))
     ) {
