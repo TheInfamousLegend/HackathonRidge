@@ -107,6 +107,10 @@ export function exportBrief(plan) {
         [
             "Seasonal chloride reduction %",
             r.targets.chlorideReductionPercent
+        ],
+        [
+            "SDG alignment",
+            "6 · 11 · 13 · 15"
         ]
     ];
     const metrics = Object.keys(r.baseline).map((k)=>[
@@ -157,7 +161,8 @@ export function exportBrief(plan) {
     const markdown = [
         "# CanopyGrid municipal climate brief",
         title,
-        "Illustrative district and modeled impacts.",
+        "Illustrative planning scenario only—not a parcel survey, forecast, engineering design, or official municipal estimate.",
+        "SDG alignment: 6 · 11 · 13 · 15 (clean water, sustainable cities, climate action, life on land).",
         table([
             "Setting",
             "Value"

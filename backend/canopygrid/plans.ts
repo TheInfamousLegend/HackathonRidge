@@ -118,6 +118,7 @@ export function exportBrief(plan: Plan) {
     ["Thaw mm/day", plan.climate.thawMmDay],
     ["Peak surface cooling °C", r.targets.peakCoolingC],
     ["Seasonal chloride reduction %", r.targets.chlorideReductionPercent],
+    ["SDG alignment", "6 · 11 · 13 · 15"],
   ];
   const metrics = (Object.keys(r.baseline) as (keyof typeof r.baseline)[]).map(
     (k) => [k, r.baseline[k], r.proposal[k]],
@@ -170,7 +171,8 @@ export function exportBrief(plan: Plan) {
   const markdown = [
     "# CanopyGrid municipal climate brief",
     title,
-    "Illustrative district and modeled impacts.",
+    "Illustrative planning scenario only—not a parcel survey, forecast, engineering design, or official municipal estimate.",
+    "SDG alignment: 6 · 11 · 13 · 15 (clean water, sustainable cities, climate action, life on land).",
     table(["Setting", "Value"], summary),
     table(["District metric", "Baseline", "Proposal"], metrics),
     table(

@@ -2,6 +2,10 @@
 import { districts, eligible, land, parcels, tools } from "./data.js";
 export * from "./data.js";
 export const modelVersion = 1;
+export const targets = {
+    peakCoolingC: 0.5,
+    chlorideReductionPercent: 20
+};
 export const climateLimits = {
     heatC: [
         28,
@@ -149,8 +153,8 @@ export function simulate(plan) {
         targets: {
             peakCoolingC,
             chlorideReductionPercent,
-            peakTargetMet: peakCoolingC >= 2.4,
-            chlorideTargetMet: chlorideReductionPercent >= 35
+            peakTargetMet: peakCoolingC >= targets.peakCoolingC,
+            chlorideTargetMet: chlorideReductionPercent >= targets.chlorideReductionPercent
         }
     };
 }
@@ -199,6 +203,47 @@ export function optimize(input) {
         plan,
         steps,
         result: simulate(plan)
+    };
+}
+export function stressGrid(plan) {
+    validate(plan);
+    const heats = Array.from(new Set([
+        climateLimits.heatC[0],
+        plan.climate.heatC,
+        climateLimits.heatC[1]
+    ])).sort((a, b)=>a - b);
+    const thaws = Array.from(new Set([
+        0,
+        plan.climate.thawMmDay,
+        climateLimits.thawMmDay[1]
+    ])).sort((a, b)=>a - b);
+    const cells = [];
+    for (const thawMmDay of thaws){
+        for (const heatC of heats){
+            const result = simulate({
+                ...plan,
+                climate: {
+                    ...plan.climate,
+                    heatC,
+                    thawMmDay
+                }
+            });
+            const eventChlorideKg = result.rows.reduce((sum, row)=>sum + row.proposal.eventChlorideKg, 0);
+            const winterRunoffL = result.proposal.winterRunoffL;
+            cells.push({
+                heatC,
+                thawMmDay,
+                meanSurfaceC: result.proposal.meanSurfaceC,
+                eventChlorideMgL: winterRunoffL > 0 ? eventChlorideKg * 1e6 / winterRunoffL : null,
+                summerRunoffL: result.proposal.summerRunoffL,
+                winterRunoffL
+            });
+        }
+    }
+    return {
+        heats,
+        thaws,
+        cells
     };
 }
 export function impact(plan) {

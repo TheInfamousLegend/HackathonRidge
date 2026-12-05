@@ -59,10 +59,12 @@ test('Backend API serves frontend, districts, 3D topography, plans CRUD, and sha
     assert.equal(shellRes.status, 200);
     assert.equal((await fetch(`${base}/viewer`)).status, 404);
 
-    for (const asset of ['/cube-studio.html', '/cube-studio.js', '/urban-park.jpg', '/parks/alder.jpg']) {
+    for (const asset of ['/urban-park.jpg', '/parks/alder.jpg']) {
       const response = await fetch(`${base}${asset}`);
       assert.equal(response.status, 200, `${asset} should be served`);
     }
+    assert.equal((await fetch(`${base}/cube-studio.html`)).status, 404);
+    assert.equal((await fetch(`${base}/cube-studio.js`)).status, 404);
 
     const browserModule = await fetch(`${base}/backend/canopygrid/browser/index.js`);
     assert.equal(browserModule.status, 200);

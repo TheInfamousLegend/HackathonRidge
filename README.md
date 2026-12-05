@@ -17,18 +17,19 @@ Open [http://localhost:3000](http://localhost:3000). The planner includes the in
 1. Keep the default **Speers Road & GO Industrial** corridor and point out the Sixteen Mile Creek watershed.
 2. Switch between **Summer Heatwave** and **Winter Snowmelt** to show the same parcels under both stresses.
 3. Select an intervention and paint eligible parcels. The map, budget, and district metrics update as you work.
-4. Choose **Optimize Plan** to place interventions within the CAD budget, then open **District impact** to compare the proposal with baseline conditions.
-5. Save the scenario or export a brief with Markdown, CSV, and 3D terrain files.
+4. Read the target-status panel to see any cooling or chloride gap and the estimated minimum budget.
+5. Choose **Optimize Plan**, then use **Map: Baseline / Proposal** to compare the result.
+6. Open **District impact** for the storm/thaw stress grid, watershed results, and export options. **Demo tour** walks through these six steps in-app.
 
 ## What it models
 
 - Three local district archetypes: Speers Road & GO Industrial, Mississauga City Centre & Hurontario, and Clarkson–Port Credit Lakeshore.
-- Six interventions: native canopy, salt-tolerant bioswales, permeable interlock, solar carports, cool roofs, and four-season transit shelters.
+- Seven interventions: native canopy, salt-tolerant bioswales, permeable interlock, solar carports, cool roofs, four-season transit shelters, and arterial-road smart salting.
 - Summer surface heat and storm runoff, plus winter snowmelt runoff and chloride loads.
 - A deterministic budget-aware optimizer, undo, saved scenarios, plan comparison, and parcel-level inspection.
 
-The planner works fully in the browser and stores plans locally. The optional Node server supports terrain models, shade calculations, and a server-side plan copy.
+The planner works fully in the browser and stores plans locally. Share links encode the scenario in the URL without a server. The optional `/api/shade` detail readout and `/api/plans` server-side plan copy require `npm start`; these features are unavailable in static mode.
 
 ## Model note
 
-The district layouts, terrain, climate inputs, and impact formulas are **illustrative planning scenarios**. They are designed to make trade-offs visible during exploration; they are not parcel surveys, forecasts, engineering designs, or official municipal estimates.
+The district layouts, terrain, climate inputs, intervention coefficients, and impact formulas are **illustrative planning scenarios**. They are designed to make trade-offs visible during exploration; they are not parcel surveys, forecasts, engineering designs, or official municipal estimates. The demo thresholds (0.5 °C peak cooling and 20% seasonal chloride reduction) are calibrated to the capabilities of this screening model, not to real municipal performance targets. Smart salting's 35% source reduction and the 60% permeable-interlock assumption are also illustrative.

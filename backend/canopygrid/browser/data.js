@@ -148,6 +148,21 @@ export const tools = {
         solarKWh: 0,
         extraWinterHeatKWh: 0,
         treeCarbonKg: 0
+    },
+    smart_salting: {
+        cost: 10000,
+        eligible: [
+            "arterial_road"
+        ],
+        coolingC: 0,
+        neighborCoolingC: 0,
+        runoffReduction: 0,
+        saltReduction: 0.35,
+        canopyM2: 0,
+        summerElectricitySavedKWh: 0,
+        solarKWh: 0,
+        extraWinterHeatKWh: 0,
+        treeCarbonKg: 0
     }
 };
 export function eligible(tool, use) {
