@@ -48,25 +48,24 @@ test('Backend API serves frontend, districts, 3D topography, plans CRUD, and sha
 
     const htmlRes = await fetch(`${base}/`);
     assert.equal(htmlRes.status, 200);
-    assert.match(await htmlRes.text(), /CanopyGrid/);
+    const html = await htmlRes.text();
+    assert.match(html, /CanopyGrid/);
+    assert.doesNotMatch(html, /href="\/viewer"/);
 
     const jsRes = await fetch(`${base}/planner.js`);
     assert.equal(jsRes.status, 200);
+    assert.match(await jsRes.text(), /Interactive 3D topographic terrain of the selected/);
     const shellRes = await fetch(`${base}/planner-shell.js`);
     assert.equal(shellRes.status, 200);
+    assert.equal((await fetch(`${base}/viewer`)).status, 404);
 
     for (const asset of ['/cube-studio.html', '/cube-studio.js', '/urban-park.jpg', '/parks/alder.jpg']) {
       const response = await fetch(`${base}${asset}`);
       assert.equal(response.status, 200, `${asset} should be served`);
     }
 
-    const viewerRes = await fetch(`${base}/viewer`);
-    assert.equal(viewerRes.status, 200);
-    const viewerHtml = await viewerRes.text();
-    assert.match(viewerHtml, /Three-dimensional terrain/);
-    assert.match(viewerHtml, /\/backend\/canopygrid\/browser\/index\.js/);
-    const viewerModule = await fetch(`${base}/backend/canopygrid/browser/index.js`);
-    assert.equal(viewerModule.status, 200);
+    const browserModule = await fetch(`${base}/backend/canopygrid/browser/index.js`);
+    assert.equal(browserModule.status, 200);
 
     const distRes = await fetch(`${base}/api/districts`).then((r) => r.json());
     assert.equal(distRes.districts.length, 3);

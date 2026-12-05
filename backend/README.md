@@ -9,11 +9,10 @@ node backend/server.mjs
 The API listens on port 3000 by default. Set `PORT` to use a different port.
 `GET /api/health` returns `{"status":"ok"}`.
 
-The root URL serves the CanopyGrid planner. Open `/viewer` for the interactive
-Oakville–Mississauga 3D terrain viewer. Its district, relief, contour, and
-optimized-plan controls use the `/api/topography` endpoints; **Export .OBJ**
-downloads the terrain and modeled buildings. The topographic presets are
-illustrative, not survey-grade GIS data.
+The root URL serves the CanopyGrid planner, including interactive Oakville–
+Mississauga 3D terrain and parcel editing. The `/api/topography` endpoints
+provide terrain models and **OBJ** exports for integrations. The topographic
+presets are illustrative, not survey-grade GIS data.
 
 ## Compare a baseline and proposal
 

@@ -10,7 +10,7 @@ Requires Node.js 20 or newer. No sign-in, package install, API key, or network c
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Use the **3D terrain** link for the expanded terrain viewer. The server also powers the detailed shade readout and optional server-side plan copy. To run the planner as a static site, use `python -m http.server 3000` instead.
+Open [http://localhost:3000](http://localhost:3000). The planner includes the interactive 3D terrain, parcel editing, and seasonal impact views. The server also powers the detailed shade readout and optional server-side plan copy. To run the planner as a static site, use `python -m http.server 3000` instead.
 
 ## A quick demo
 
@@ -27,7 +27,7 @@ Open [http://localhost:3000](http://localhost:3000). Use the **3D terrain** link
 - Summer surface heat and storm runoff, plus winter snowmelt runoff and chloride loads.
 - A deterministic budget-aware optimizer, undo, saved scenarios, plan comparison, and parcel-level inspection.
 
-The planner works fully in the browser and stores plans locally. The optional Node server supports the expanded terrain viewer, shade calculations, and a server-side plan copy.
+The planner works fully in the browser and stores plans locally. The optional Node server supports terrain models, shade calculations, and a server-side plan copy.
 
 ## Model note
 
