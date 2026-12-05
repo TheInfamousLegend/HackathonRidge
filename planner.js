@@ -1,4 +1,4 @@
-import {
+﻿import {
   newPlan,
   paint,
   simulate,
@@ -107,20 +107,24 @@ export function renderPlanner(main) {
   const layout = el("div", "", "plan-layout"),
     site = el("section", "", "panel"),
     grid = el("div", "", "plan-map");
-  site.append(
-    el("h2", "Site plan"),
-    el("p", "Illustrative district · Each square is 20 × 20 m"),
-  );
+  const caption = el("div", "", "map-caption");
+  caption.append(el("h2","District plan"), el("small","Illustrative site · 20 m parcels"));
+  site.append(caption);
+  function inspect(id, fromSidebar = false) {
+    selected = id;
+    notice = "";
+    draw();
+    const cell = main.querySelector('.plan-map [aria-pressed="true"]');
+    cell.focus({preventScroll:true});
+    if (fromSidebar) cell.scrollIntoView({block:"nearest"});
+  }
   for (const { parcel } of result.rows) {
-    const [title, symbol, color] = uses[parcel.use],
-      edit = plan.edits[parcel.id];
-    const b = button(edit ? "✓" : symbol, () => {
-      selected = parcel.id;
-      notice = "";
-      draw();
-      main.querySelector('[data-selected="true"]').focus();
-    });
-    b.style.backgroundColor = edit ? "#acf7c1" : color;
+    const [title,,color] = uses[parcel.use], edit = plan.edits[parcel.id];
+    const b = button("", () => inspect(parcel.id));
+    b.dataset.use = parcel.use;
+    b.dataset.parcel = parcel.id;
+    b.style.setProperty("--land", color);
+    if (edit) b.append(el("span","✓","map-upgrade"));
     b.title = title + " · " + parcel.id + (edit ? " · " + labels[edit] : "");
     b.setAttribute("aria-label", b.title);
     b.setAttribute("aria-pressed", String(selected === parcel.id));
@@ -141,23 +145,23 @@ export function renderPlanner(main) {
     };
     grid.append(b);
   }
-  site.append(
-    grid,
-    el(
-      "small",
-      Object.values(uses)
-        .map(([title, symbol]) => symbol + " " + title)
-        .join(" · ") + " · ✓ Upgraded",
-    ),
-  );
-  const side = el("section", "", "panel plan-sidebar"),
+  const legend = el("ul","","map-legend");
+  for (const [title,,color] of Object.values(uses)) {
+    const item = el("li"), swatch = el("i");
+    swatch.style.backgroundColor = color;
+    item.append(swatch,document.createTextNode(title));
+    legend.append(item);
+  }
+  legend.append(el("li","✓ Upgraded"));
+  site.append(grid,legend);
+  const side = el("section", "", "plan-inspector"),
     row = result.rows.find((r) => r.parcel.id === selected);
   if (!row)
     side.append(
       el("h2", "Inspect a parcel"),
       el(
         "p",
-        "Select a parcel to see its size, surface, and drainage. For the demo, choose a parking lot marked P.",
+        "Select a site on the map to inspect its land use, compare runoff, and apply an upgrade.",
         "plan-guide",
       ),
     );
@@ -259,7 +263,27 @@ export function renderPlanner(main) {
     ),
     undo,
   );
-  layout.append(site, side);
+  const changes = el("aside","","plan-sidebar");
+  changes.setAttribute("aria-label","Plan changes");
+  const entries = Object.entries(plan.edits);
+  const changesTitle = el("h2","Plan changes");
+  changesTitle.append(el("span",String(entries.length),"change-count"));
+  changes.append(changesTitle);
+  if (!entries.length) changes.append(el("p","Your upgrades will appear here. Select a parcel to begin.","change-empty"));
+  else {
+    const list = el("ol","","change-list");
+    for (const [id, upgrade] of entries) {
+      const item = el("li");
+      const jump = button("",()=>inspect(id,true));
+      jump.setAttribute("aria-pressed",String(id===selected));
+      jump.append(el("b",labels[upgrade]),el("small","Parcel "+id.slice(1)+" · "+money(tools[upgrade].cost)));
+      item.append(jump);
+      list.append(item);
+    }
+    changes.append(list);
+  }
+  changes.append(side);
+  layout.append(site, changes);
   const save = el("section", "", "panel plan-save"),
     bar = el("div", "", "plan-actions"),
     field = el("input");
