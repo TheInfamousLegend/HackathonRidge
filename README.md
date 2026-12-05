@@ -1,3 +1,7 @@
+## Run the planner
+
+From the repository root, run `python3 -m http.server 3000` and open `http://localhost:3000`. In Codespaces, open the forwarded port 3000. Choose **Open Speers Road demo**, select a parking lot marked **P**, and apply **Permeable paving**. Switch seasons to inspect the same parcel. Options saved in **Your files** are stored in this browser.
+
 <div align="center">
 
 <img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />

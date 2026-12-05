@@ -76,18 +76,19 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 .signout { background:transparent; color:var(--paper); border-color:var(--paper); padding:6px 10px }
 @media(max-width:760px){.signin {grid-template-columns:1fr}.signin-left{gap:12px}.signin-form {padding:22px 0}.park{height:36vh;min-height:220px}.park img{object-position:50% 60%}}
 header :focus-visible { outline-color:var(--mint) }
-</style></head>
+</style><link rel="stylesheet" href="planner.css"></head>
 <body><section class="signin" id="signin" aria-labelledby="welcome">
 <div class="signin-left"><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div>
 <form class="signin-form" id="login-form">
-<h1 id="welcome">Welcome back.</h1><p>Sign in to your greenspace design studio.</p>
+<h1 id="welcome">Your design studio.</h1><button id="demo" class="primary" type="button">Open Speers Road demo</button><p>Or sign in to the studio.</p>
 <label for="email">Demo email</label><input id="email" type="email" required autocomplete="off" placeholder="mango_lobster@coolmail.com">
 <label for="password">Demo password</label><div class="password-field"><input id="password" type="password" required autocomplete="off" placeholder="Enter the demo password"><button type="button" id="reveal" aria-controls="password" aria-pressed="false">Show</button></div>
 <p role="alert" class="form-error" id="login-error"></p><button class="primary" type="submit">Sign in</button>
 </form></div><figure class="park"><img src="urban-park.jpg" alt="Curving paths weave through a planted urban park with a skyline beyond the trees."><figcaption>Urban park concept</figcaption></figure></section>
 <header hidden><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div><nav aria-label="Workspace sections"></nav><span class="avatar" aria-label="Groveform workspace">GF</span><button class="signout" id="signout">Sign out</button></header>
 <main id="content" hidden></main>
-<script>
+<script type="module">
+import {renderPlanner, openOption, openGrove, listOptions} from "./planner.js";
 'use strict';
 const pages = {home:'Home', modeling:'Modeling', explore:'Explore projects', friends:'Friends', files:'Your files'};
 const projects = [
@@ -115,7 +116,8 @@ function read(key) {
   } catch { return []; }
 }
 function files() {
-  return read('files').filter(file => file && typeof file.name === 'string').sort((a,b) => b.time - a.time);
+  const options=listOptions().map(record=>({...record,kind:'climate',time:Date.parse(record.savedAt)}));
+  return options.concat(read('files')).filter(file => file && typeof file.name === 'string').sort((a,b) => b.time - a.time);
 }
 function savedDate(time) {
   const date = new Date(time);
@@ -164,7 +166,7 @@ function projectCards(entries) {
 function home() {
   const hero = node('section','','hero');
   const intro = node('div','','intro');
-  intro.append(node('h1','Your design studio'),node('p','Your greenspace designs, design circle, and project inspiration in one place.'),link('Browse projects','explore','button primary'));
+  intro.append(node('h1','Your design studio'),node('p','Your greenspace designs, design circle, and project inspiration in one place.'),link('Open planner','modeling','button primary'),link('Browse projects','explore','button'));
   const gallery = node('div','','hero-gallery');
   gallery.append(parkPhoto('studio','hero-photo'),parkPhoto('juniper','hero-photo'));
   hero.append(intro,gallery);
@@ -184,6 +186,18 @@ function home() {
 function fileCard(file) {
   const card = node('article','','card');
   card.append(node('h3',file.name),node('p',savedDate(file.time)));
+  const open=node('button','Open design');
+  const climate=file.kind==='climate';
+  open.onclick=()=>{
+    if(climate) openOption(file.id);
+    else openGrove(file, beds.checked);
+    location.hash='modeling';
+  };
+  if (climate) {card.append(open);return card;}
+  const beds=node('input'); beds.type='checkbox';
+  const label=node('label','Model planting beds as engineered bioswales ');
+  label.prepend(beds);
+  card.append(label,open);
   const details = node('details');
   details.append(node('summary','Design details'));
   const elements = Array.isArray(file.items) ? file.items : [];
@@ -233,7 +247,8 @@ function directory(page) {
 }
 const nav = document.querySelector('nav');
 for (const [id,title] of Object.entries(pages)) nav.append(link(title,id));
-let signedIn = false;
+let signedIn = location.hash === '#modeling';
+document.querySelector('#demo').onclick=()=>{signedIn=true; location.hash='modeling'; render();};
 const login = document.querySelector('#signin');
 const loginForm = document.querySelector('#login-form');
 const email = document.querySelector('#email');
@@ -287,7 +302,8 @@ function render() {
   main.replaceChildren();
   main.setAttribute('aria-label',pages[page]);
   if (page === 'home') home();
-  else if (page !== 'modeling') directory(page);
+  else if (page === 'modeling') renderPlanner(main);
+  else directory(page);
 }
 window.addEventListener('hashchange',render);
 window.addEventListener('storage',render);

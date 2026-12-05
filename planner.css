@@ -1,0 +1,88 @@
+#content .plan-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(270px, 1fr);
+  gap: 20px;
+  margin: 20px 0;
+}
+.plan-heading,
+.plan-tools,
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.plan-heading {
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.plan-heading h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+}
+.plan-map {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  margin: 14px 0;
+}
+.plan-map button {
+  padding: 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid #807e73;
+  border-radius: 4px;
+  color: #2d3330;
+  font-size: clamp(11px, 1.4vw, 18px);
+  font-weight: 650;
+}
+.plan-map button[aria-pressed="true"] {
+  outline: 3px solid var(--plum);
+  outline-offset: -3px;
+}
+.plan-map button:focus-visible {
+  box-shadow: 0 0 0 3px black;
+  position: relative;
+}
+.plan-tools select,
+.plan-actions input {
+  font: inherit;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.plan-sidebar > * + *,
+.plan-save > * + * {
+  margin-top: 12px;
+}
+.plan-results {
+  padding: 12px;
+  background: #e8f2e8;
+  border-radius: 8px;
+}
+.plan-results strong {
+  display: block;
+  font-size: 1.4rem;
+}
+.plan-guide {
+  font-weight: 600;
+}
+.plan-actions {
+  margin-top: 12px;
+}
+.plan-layout button:disabled,
+.plan-save button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 850px) {
+  #content .plan-layout {
+    grid-template-columns: 1fr;
+  }
+  .plan-map {
+    gap: 2px;
+  }
+  .plan-layout .panel {
+    padding: 14px;
+  }
+}
