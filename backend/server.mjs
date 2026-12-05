@@ -279,6 +279,8 @@ export function createApiServer(options = {}) {
       method === 'GET' &&
       (path === '/index.html' ||
         path === '/planner.css' ||
+        path === '/tokens.css' ||
+        path === '/base.css' ||
         path === '/planner.js' ||
         path === '/planner-shell.js' ||
         path === '/urban-park.jpg' ||
