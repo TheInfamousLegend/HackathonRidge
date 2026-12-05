@@ -76,7 +76,7 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 .signout { background:transparent; color:var(--paper); border-color:var(--paper); padding:6px 10px }
 @media(max-width:760px){.signin {grid-template-columns:1fr}.signin-left{gap:12px}.signin-form {padding:22px 0}.park{height:36vh;min-height:220px}.park img{object-position:50% 60%}}
 header :focus-visible { outline-color:var(--mint) }
-</style></head>
+</style><script defer src="cube-studio.js"></script></head>
 <body><section class="signin" id="signin" aria-labelledby="welcome">
 <div class="signin-left"><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div>
 <form class="signin-form" id="login-form">
@@ -268,6 +268,7 @@ document.querySelector('#signout').onclick = () => {
   render();
   email.focus();
 };
+const cubeEditor = document.createElement('cube-studio');
 function render() {
   login.hidden = signedIn;
   document.querySelector('header').hidden = !signedIn;
@@ -287,13 +288,8 @@ function render() {
   main.replaceChildren();
   main.setAttribute('aria-label',pages[page]);
   if (page === 'home') home();
-  else if (page === 'modeling') {
-    const editor = document.createElement('iframe');
-    editor.src = 'cube-studio.html';
-    editor.title = 'Groveform cube modeling workspace';
-    editor.style.cssText = 'width:100%;height:max(820px,85vh);border:0;display:block';
-    main.append(editor);
-  } else directory(page);
+  else if (page === 'modeling') main.append(cubeEditor);
+  else directory(page);
 }
 window.addEventListener('hashchange',render);
 window.addEventListener('storage',render);
