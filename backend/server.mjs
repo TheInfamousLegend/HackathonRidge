@@ -238,9 +238,6 @@ export function createApiServer(options = {}) {
     if (method === 'GET' && path === '/') {
       return serveStatic('index.html', response);
     }
-    if (method === 'GET' && (path === '/viewer' || path === '/viewer/')) {
-      return serveStatic('backend/viewer/index.html', response);
-    }
     if (
       method === 'GET' &&
       (path === '/index.html' ||
@@ -250,7 +247,6 @@ export function createApiServer(options = {}) {
         path === '/cube-studio.html' ||
         path === '/cube-studio.js' ||
         path === '/urban-park.jpg' ||
-        path === '/backend/viewer/index.html' ||
         path.startsWith('/parks/') ||
         path.startsWith('/backend/canopygrid/browser/'))
     ) {
