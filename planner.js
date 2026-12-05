@@ -1498,6 +1498,7 @@ export function renderMethodology(main) {
     ["Road-Salt Chloride Export", "Seasonal NaCl mass is scaled by source-reduction factors (60% for Permeable Interlock, 65% for Snow-Shedding Solar Carports) and converted to Cl⁻ mass via 35.45 / 58.44. Up to 10% mobilizes per thaw event; ≥ 250 mg/L triggers HIGH SALT warnings."],
     ["Canopy Leaf-Drop & Cool Roof Trade-Off", "Native Ontario deciduous trees drop leaves in winter (retaining 25% evergreen windbreak cover) to preserve winter solar gain. Cool Roofs save summer cooling electricity but carry an honest winter heating penalty (+600 kWh/yr)."],
     ["Multi-Season Optimizer", "Greedily prioritizes high-vulnerability civic anchors (schools, senior housing, GO/MiWay hubs) and high-salt outfalls by weighted benefit per $1,000 CAD."],
+    ["Annual Carbon Accounting", "Net modeled CO₂e = displaced or saved grid electricity × 0.04 kg/kWh − extra winter heating × 0.18 kg/kWh + assumed tree sequestration. Positive values represent net avoided emissions; negative values represent a net increase. Embodied carbon and lifecycle emissions are excluded."],
   ];
   sections.forEach(([title, body]) => {
     const panel = el("section", "", "panel methodology-section");
