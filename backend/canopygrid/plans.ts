@@ -45,6 +45,18 @@ export function createPlanStore(
       storage.setItem(prefix + record.id, JSON.stringify(record));
       return load(record.id);
     },
+    update(id: string, name: string, plan: Plan) {
+      const original = load(id);
+      if (!name.trim()) throw Error("Give the plan a name");
+      const updated = {
+        ...original,
+        name: name.trim(),
+        savedAt: new Date().toISOString(),
+        plan: validate(plan),
+      };
+      storage.setItem(prefix + id, JSON.stringify(updated));
+      return load(id);
+    },
     load,
     list() {
       const records: SavedPlan[] = [];
