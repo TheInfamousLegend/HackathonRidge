@@ -249,6 +249,7 @@ function updateKpis(container, result) {
     ["Winter Chloride Cut", number.format(result.targets.chlorideReductionPercent) + " %", result.targets.chlorideTargetMet ? "Target ≥ 35% met" : "Target: ≥ 35% reduction", result.targets.chlorideTargetMet],
     ["Urban Canopy", number.format(result.proposal.canopyPercent) + " %", "Oakville 40% benchmark", result.proposal.canopyPercent >= 40],
     ["Municipal Budget", money(result.spentCAD), money(result.remainingCAD) + " remaining", result.remainingCAD >= 0],
+    ["Net Annual Carbon", number.format(result.proposal.avoidedCO2eKgYear / 1000) + " t", "Modeled net CO₂e avoided / year", result.proposal.avoidedCO2eKgYear > 0],
   ];
   Array.from(container.children).forEach((card, i) => {
     const [title, value, detail, met] = kpiData[i];
@@ -956,7 +957,7 @@ export function renderPlanner(main) {
   heading.append(headingCopy, headingContext);
 
   const kpis = el("div", "", "kpi-strip");
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const card = el("article", "", "kpi");
     card.append(el("small"), el("strong"), el("span"));
     kpis.append(card);
@@ -1235,6 +1236,7 @@ export function renderImpact(main) {
     ["Winter Chloride Cut", number.format(r.targets.chlorideReductionPercent) + " %", r.targets.chlorideTargetMet ? "Target ≥ 35% met" : "Below 35% target", r.targets.chlorideTargetMet],
     ["Summer Runoff Cut", number.format(r.summerRunoffReductionPercent ?? 0) + " %", "1-hr storm retention", (r.summerRunoffReductionPercent ?? 0) > 0],
     ["Winter Runoff Cut", number.format(r.winterRunoffReductionPercent ?? 0) + " %", "Thaw event retention", (r.winterRunoffReductionPercent ?? 0) > 0],
+    ["Net Annual Carbon", number.format(r.proposal.avoidedCO2eKgYear / 1000) + " t", "Modeled net CO₂e avoided / year", r.proposal.avoidedCO2eKgYear > 0],
   ].forEach(([title, value, detail, met]) => {
     const card = el("article", "", "kpi" + (met ? " met" : ""));
     card.append(el("small", title), el("strong", value), el("span", detail));
@@ -1496,6 +1498,7 @@ export function renderMethodology(main) {
     ["Road-Salt Chloride Export", "Seasonal NaCl mass is scaled by source-reduction factors (60% for Permeable Interlock, 65% for Snow-Shedding Solar Carports) and converted to Cl⁻ mass via 35.45 / 58.44. Up to 10% mobilizes per thaw event; ≥ 250 mg/L triggers HIGH SALT warnings."],
     ["Canopy Leaf-Drop & Cool Roof Trade-Off", "Native Ontario deciduous trees drop leaves in winter (retaining 25% evergreen windbreak cover) to preserve winter solar gain. Cool Roofs save summer cooling electricity but carry an honest winter heating penalty (+600 kWh/yr)."],
     ["Multi-Season Optimizer", "Greedily prioritizes high-vulnerability civic anchors (schools, senior housing, GO/MiWay hubs) and high-salt outfalls by weighted benefit per $1,000 CAD."],
+    ["Annual Carbon Accounting", "Net modeled CO₂e = displaced or saved grid electricity × 0.04 kg/kWh − extra winter heating × 0.18 kg/kWh + assumed tree sequestration. Positive values represent net avoided emissions; negative values represent a net increase. Embodied carbon and lifecycle emissions are excluded."],
   ];
   sections.forEach(([title, body]) => {
     const panel = el("section", "", "panel methodology-section");
