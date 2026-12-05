@@ -319,7 +319,7 @@ function parcelColor(parcel, edit, row, seasonName, currentLayer = layer) {
   const metrics = row[mapMode];
   if (currentLayer === "plan") {
     if (mapMode === "proposal" && edit) {
-      return edit === "smart_salting" ? "#3E6F78" : "#156144";
+      return edit === "smart_salting" ? "#3E6F78" : "#2447d6";
     }
     return uses[parcel.use][2];
   }
@@ -944,7 +944,7 @@ function build3DStage(result, readoutEl) {
           kind: "outline",
           depth: Math.min(q0.depth, q1.depth, q2.depth, q3.depth) - 1.3,
           pts: [q0, q1, q2, q3],
-          color: pid === selected ? "#141D18" : "#156144",
+          color: pid === selected ? "#141D18" : "#2447d6",
         });
       }
     }
@@ -1684,7 +1684,7 @@ export function renderImpact(main) {
     const pH = (m.proposalHeatStressC / maxHeat) * plotH;
 
     svg.append(mk("rect", { x: cx - 12, y: padT + plotH - bH, width: 11, height: Math.max(1, bH), fill: "#C8CECA", rx: 2 }));
-    svg.append(mk("rect", { x: cx + 1, y: padT + plotH - pH, width: 11, height: Math.max(1, pH), fill: "#156144", rx: 2 }));
+    svg.append(mk("rect", { x: cx + 1, y: padT + plotH - pH, width: 11, height: Math.max(1, pH), fill: "#2447d6", rx: 2 }));
 
     const syB = padT + plotH - (m.baselineChlorideKg / maxSalt) * plotH;
     const syP = padT + plotH - (m.proposalChlorideKg / maxSalt) * plotH;
@@ -1882,7 +1882,9 @@ export function renderImpact(main) {
     });
   }
   renderTableBody();
-  roi.append(tHead, table);
+  const tableWrap = el("div", "", "table-wrap");
+  tableWrap.append(table);
+  roi.append(tHead, tableWrap);
 
   main.replaceChildren(head, strip, profile, stressPanel, watershed, roi);
 }
