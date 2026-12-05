@@ -178,7 +178,7 @@ h3 { font-size: 15px; font-weight: 670; line-height: 1.3; }
 .card { padding: 18px; }
 .panel h2, .card h2 { margin-bottom: 9px; }
 
-.kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-bottom: 14px; }
+.kpi-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin-bottom: 14px; }
 .kpi {
   min-height: 116px;
   position: relative;
