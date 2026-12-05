@@ -62,8 +62,13 @@ export function createPlanStore(
       const records: SavedPlan[] = [];
       for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i);
-        if (key?.startsWith(prefix))
-          records.push(load(key.slice(prefix.length)));
+        if (key?.startsWith(prefix)) {
+          try {
+            records.push(load(key.slice(prefix.length)));
+          } catch {
+            // One stale or malformed entry should not hide every healthy plan.
+          }
+        }
       }
       return records.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     },

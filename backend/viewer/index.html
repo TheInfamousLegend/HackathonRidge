@@ -3,37 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Oakville–Mississauga 3D Topographic Models · CanopyGrid</title>
+<title>3D Terrain · CanopyGrid</title>
+<link rel="stylesheet" href="/planner.css">
 <style>
-  :root { --bg:#F7F8F6; --surface:#FFFFFF; --border:#DDE2DD; --ink:#141D18; --muted:#526058; --primary:#156144; --water:#0284C7; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 24px; background:var(--surface); border-bottom:1px solid var(--border); }
-  header h1 { margin:0; font-size:1.15rem; font-weight:700; color:var(--primary); }
-  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  select, button { font:inherit; padding:7px 12px; border-radius:7px; border:1px solid var(--border); background:var(--surface); color:var(--ink); cursor:pointer; }
-  button.primary { background:var(--primary); border-color:var(--primary); color:white; }
-  main { display:grid; grid-template-columns:1.85fr 1fr; gap:16px; padding:16px 24px; max-width:1440px; margin:auto; }
-  .stage { position:relative; background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; height:640px; }
-  canvas { display:block; width:100%; height:100%; cursor:grab; }
-  canvas:active { cursor:grabbing; }
-  .hud { position:absolute; left:12px; top:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none; gap:8px; flex-wrap:wrap; }
-  .pill { background:rgba(255,255,255,0.92); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:12.5px; }
-  .panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:12px; }
-  .panel h2 { margin:0; font-size:1.1rem; }
-  .panel p { margin:0; color:var(--muted); font-size:13.5px; }
+  body { min-width:320px; }
+  .viewer-header { position:sticky; top:0; z-index:20; display:grid; grid-template-columns:auto minmax(180px,1fr) auto; align-items:center; gap:22px; padding:11px clamp(16px,3vw,44px); border-bottom:1px solid rgba(255,255,255,.8); background:rgba(245,249,247,.72); box-shadow:0 8px 30px rgba(41,64,51,.055),inset 0 1px 0 #fff; backdrop-filter:blur(26px) saturate(170%); }
+  .viewer-heading { min-width:0; }
+  .viewer-heading .eyebrow { margin:0 0 2px; }
+  .viewer-heading h1 { font-size:19px; }
+  .controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:7px; }
+  .controls select { max-width:270px; min-height:37px; padding:7px 10px; border:1px solid rgba(81,105,91,.16); border-radius:12px; background:rgba(255,255,255,.76); color:var(--foreground); }
+  .controls button,.controls .button { min-height:36px; padding:7px 10px; font-size:11.5px; white-space:nowrap; }
+  .viewer-main { width:min(100% - 48px,1660px); display:grid; grid-template-columns:minmax(0,1.8fr) minmax(330px,.9fr); gap:17px; padding:22px 0 44px; margin:auto; }
+  .viewer-stage { min-width:0; position:relative; height:min(72vh,720px); min-height:480px; overflow:hidden; border-radius:22px; background:linear-gradient(180deg,#e0eee8,#f4f7f5); box-shadow:var(--glass-shadow); }
+  .viewer-stage canvas { display:block; width:100%; height:100%; cursor:grab; }
+  .viewer-stage canvas:active { cursor:grabbing; }
+  .hud { position:absolute; top:13px; right:13px; left:13px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; pointer-events:none; }
+  .pill { padding:8px 11px; border:1px solid rgba(255,255,255,.9); border-radius:13px; background:rgba(255,255,255,.72); box-shadow:0 6px 18px rgba(38,58,47,.08),inset 0 1px 0 #fff; color:var(--foreground); font-size:11.5px; backdrop-filter:blur(18px) saturate(160%); }
+  .viewer-panel { gap:13px; }
+  .viewer-panel h2 { margin:0; font-size:21px; }
+  .viewer-panel p { margin:0; color:var(--muted-foreground); font-size:12.5px; }
   .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .stat { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:9px 10px; }
-  .stat small { display:block; color:var(--muted); font-size:11.5px; }
-  .stat b { font-size:1rem; font-variant-numeric:tabular-nums; }
-  .slider-row { display:grid; grid-template-columns:1fr auto; gap:4px 8px; font-size:13px; }
+  .stat { min-width:0; padding:11px; border:1px solid rgba(255,255,255,.9); border-radius:14px; background:rgba(255,255,255,.55); box-shadow:inset 0 1px 0 #fff; }
+  .stat small { display:block; color:var(--muted-foreground); font-size:10px; }
+  .stat b { display:block; margin-top:3px; color:var(--foreground); font-size:12px; font-weight:650; overflow-wrap:anywhere; }
+  .slider-row { display:grid; grid-template-columns:1fr auto; gap:4px 8px; color:var(--muted-foreground); font-size:11.5px; }
+  .slider-row output { color:var(--foreground); font:600 11px var(--font-mono); }
   .slider-row input { grid-column:1/-1; width:100%; accent-color:var(--primary); }
-  @media (max-width:960px) { main { grid-template-columns:1fr; } .stage { height:440px; } }
+  @media (max-width:1120px) { .viewer-header { grid-template-columns:auto 1fr; gap:10px 18px; } .viewer-heading { justify-self:end; } .controls { grid-column:1/-1; justify-content:flex-start; } .viewer-main { grid-template-columns:1fr; } .viewer-panel { display:grid; grid-template-columns:1fr 1.35fr; } .viewer-panel h2,.viewer-panel > p { grid-column:1/-1; } }
+  @media (max-width:680px) { .viewer-header { position:static; grid-template-columns:1fr; } .viewer-heading { justify-self:start; } .controls { grid-column:auto; justify-content:flex-start; } .controls select { max-width:100%; width:100%; } .viewer-main { width:calc(100% - 24px); padding-top:13px; } .viewer-stage { height:56vh; min-height:360px; } .viewer-panel { display:flex; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Oakville–Mississauga 3D Topographic Viewer</h1>
+<header class="viewer-header">
+  <a class="brand" href="/" aria-label="CanopyGrid planner"><span class="brand-mark" aria-hidden="true"><i></i></span><span>CanopyGrid</span></a>
+  <div class="viewer-heading"><p class="eyebrow">Terrain observatory</p><h1>Three-dimensional terrain</h1></div>
   <div class="controls">
     <select id="districtSelect" aria-label="District corridor">
       <option value="speers">Oakville — Speers Rd &amp; GO (Sixteen Mile Creek)</option>
@@ -44,17 +48,18 @@
     <button id="toggleBuildingsBtn">Buildings: On</button>
     <button id="toggleContoursBtn">Contours: On</button>
     <button id="downloadObjBtn">Export .OBJ</button>
+    <a class="button" href="/">Back to planner</a>
   </div>
 </header>
-<main>
-  <section class="stage">
+<main class="viewer-main">
+  <section class="stage viewer-stage">
     <canvas id="viewport"></canvas>
     <div class="hud">
       <div class="pill" id="titleHud">Loading model...</div>
       <div class="pill">Drag to orbit · Scroll to zoom</div>
     </div>
   </section>
-  <aside class="panel">
+  <aside class="panel viewer-panel">
     <h2 id="metaName">—</h2>
     <p id="metaNote">—</p>
     <div class="slider-row">

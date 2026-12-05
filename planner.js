@@ -7,12 +7,11 @@ import {
   districts,
   parcels,
   createPlanStore,
-  importGroveFile,
   comparePlans,
   optimize,
   impact,
   exportBrief,
-  history,
+  validate,
   DISTRICT_TOPO_META,
   buildTopographicModel,
   exportTopographyObj,
@@ -65,19 +64,27 @@ let name = "";
 let notice = "Hover or click any parcel on the 3D terrain to inspect summer & winter metrics, or choose an intervention to paint.";
 let noticeKind = ""; // "" | "ok" | "error"
 let paintTool = null; // tool id | "inspect" | null
-let imported = null;
-let editHistory = history(plan);
 
 let cachedTopo = null;
 let cachedTopoKey = "";
 let shadeCache = new Map();
+let stageResizeObserver = null;
 let liveRefs = null;
 let plannerMount = null;
 let impactFilter = "";
 let impactSort = { key: "spentCAD", dir: -1 };
 
 const store = () => createPlanStore(localStorage);
-export function listOptions() { return store().list(); }
+
+function clearStageObserver() {
+  stageResizeObserver?.disconnect();
+  stageResizeObserver = null;
+}
+
+function rememberPlan() {
+  previous.push(plan);
+  if (previous.length > 50) previous.shift();
+}
 
 function el(tag, text = "", cls = "") {
   const node = document.createElement(tag);
@@ -108,12 +115,10 @@ export function start(next, title, id = null) {
   name = title;
   savedId = id;
   previous = [];
-  editHistory = history(plan);
   selected = null;
   paintTool = null;
   notice = `Loaded "${title || districts[plan.district].name}".`;
   noticeKind = "ok";
-  imported = null;
   cachedTopoKey = "";
   shadeCache.clear();
 }
@@ -124,14 +129,6 @@ export function openOption(id) {
   location.hash = "planner";
   renderPlanner(plannerMount || document.querySelector("#content"));
 }
-export function openGrove(file, beds) {
-  const result = importGroveFile(file, newPlan("speers"), beds);
-  start(result.plan, file.name);
-  imported = { total: file.items.length, skipped: result.skipped, items: file.items };
-  location.hash = "planner";
-  renderPlanner(plannerMount || document.querySelector("#content"));
-}
-
 function getTopoModel() {
   const key = JSON.stringify([plan.district, plan.edits, reliefScale]);
   if (!cachedTopo || cachedTopoKey !== key) {
@@ -183,11 +180,10 @@ function applyParcel(parcelId, tool) {
       notice = `${parcelId} already uses ${labels[tool]}.`;
       noticeKind = "";
     } else {
-      previous.push(plan);
-      editHistory.apply(next);
+      rememberPlan();
       plan = next;
       cachedTopoKey = "";
-      shadeCache.delete(parcelId);
+      shadeCache.clear();
       notice = tool
         ? `Applied ${labels[tool]} to ${parcelId}.`
         : `Reverted ${parcelId} to baseline.`;
@@ -211,7 +207,8 @@ function changeClimateOrBudget(key, value) {
     ? { ...plan, budgetCAD: value }
     : { ...plan, climate: { ...plan.climate, [key]: value } };
   try {
-    editHistory.apply(next);
+    validate(next);
+    if (JSON.stringify(next) !== JSON.stringify(plan)) rememberPlan();
     plan = next;
     notice = "";
     noticeKind = "";
@@ -231,6 +228,12 @@ function refreshPlannerLive() {
   updateKpis(liveRefs.kpis, result);
   updateStatusBanner(liveRefs.statusBanner);
   updateInspector(liveRefs.inspector, result);
+  if (liveRefs.undo) liveRefs.undo.disabled = !previous.length;
+  for (const slider of liveRefs.sliders || []) {
+    const current = slider.isBudget ? plan.budgetCAD : plan.climate[slider.key];
+    slider.input.value = String(current);
+    slider.output.textContent = slider.format(current);
+  }
   liveRefs.draw3d?.(result);
 }
 
@@ -257,7 +260,8 @@ function updateKpis(container, result) {
 }
 
 async function fetchShadeForParcel(parcelTopo, topoModel) {
-  if (shadeCache.has(parcelTopo.parcelId)) return shadeCache.get(parcelTopo.parcelId);
+  const cacheKey = `${plan.district}:${season}:${reliefScale}:${parcelTopo.parcelId}:${JSON.stringify(plan.edits)}`;
+  if (shadeCache.has(cacheKey)) return shadeCache.get(cacheKey);
   const payload = {
     sun: { azimuthDeg: season === "summer" ? 195 : 175, elevationDeg: season === "summer" ? 62 : 26 },
     buildings: topoModel.buildings
@@ -290,7 +294,7 @@ async function fetchShadeForParcel(parcelTopo, topoModel) {
       });
       if (res.ok) {
         const data = await res.json();
-        shadeCache.set(parcelTopo.parcelId, data);
+        shadeCache.set(cacheKey, data);
         return data;
       }
     } catch {}
@@ -375,6 +379,7 @@ function updateInspector(inspector, result) {
 }
 
 async function savePlan(copy) {
+  let synced = false;
   try {
     const cleanTitle = name.trim() || `${districts[plan.district].name} Plan`;
     const record = copy
@@ -387,25 +392,31 @@ async function savePlan(copy) {
 
     if (isHttp) {
       try {
-        await fetch("/api/plans", {
+        const response = await fetch("/api/plans", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: record.id, name: record.name, plan: record.plan }),
         });
+        synced = response.ok;
       } catch {}
     }
 
-    notice = `Saved "${name}" to browser storage & backend.`;
+    notice = synced
+      ? `Saved "${name}" to this browser and synced it to the server.`
+      : `Saved "${name}" to this browser. Server sync is unavailable.`;
     noticeKind = "ok";
   } catch (error) {
     notice = error.message;
     noticeKind = "error";
   }
-  renderPlanner(plannerMount || document.querySelector("#content"));
+  const mount = plannerMount || document.querySelector("#content");
+  if (location.hash === "#saved") renderSavedPlans(mount);
+  else if (location.hash === "#planner" || !location.hash) renderPlanner(mount);
 }
 
 /* ---------- Primary 3D Topographic Interactive Stage (Replaces 2D Grid) ---------- */
 function build3DStage(result, readoutEl) {
+  clearStageObserver();
   const wrap = el("div", "", "topo-stage" + (season === "winter" ? " winter" : "") + (paintTool && paintTool !== "inspect" ? " paint-mode" : ""));
   const canvas = document.createElement("canvas");
   canvas.tabIndex = 0;
@@ -883,6 +894,11 @@ function build3DStage(result, readoutEl) {
     }
   });
 
+  canvas.addEventListener("pointercancel", () => {
+    pointerMode = null;
+    paintedThisStroke.clear();
+  });
+
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     camera.zoom = Math.max(0.58, Math.min(2.2, camera.zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
@@ -910,14 +926,34 @@ function build3DStage(result, readoutEl) {
     }
   });
 
-  window.addEventListener("resize", () => { if (document.body.contains(canvas)) draw(simulate(plan)); });
+  const observer = new ResizeObserver(() => {
+    if (document.body.contains(canvas)) draw(simulate(plan));
+    else {
+      observer.disconnect();
+      if (stageResizeObserver === observer) stageResizeObserver = null;
+    }
+  });
+  stageResizeObserver = observer;
+  observer.observe(wrap);
   return { wrap, draw };
 }
 
 export function renderPlanner(main) {
+  clearStageObserver();
   plannerMount = main;
   const result = simulate(plan);
   const meta = DISTRICT_TOPO_META[plan.district];
+
+  const heading = el("section", "", "page-heading");
+  const headingCopy = el("div", "", "page-heading-copy");
+  headingCopy.append(
+    el("p", "Four-season resilience lab", "eyebrow"),
+    el("h1", "Design a district for every season."),
+    el("p", "Place nature-based solutions, test local climate stress, and see the impact across Oakville and Mississauga."),
+  );
+  const headingContext = el("div", "", "heading-context");
+  headingContext.append(el("span", meta.municipality), el("strong", "· 96 parcels · 4 seasons"));
+  heading.append(headingCopy, headingContext);
 
   const kpis = el("div", "", "kpi-strip");
   for (let i = 0; i < 4; i++) {
@@ -953,9 +989,10 @@ export function renderPlanner(main) {
       plan.district,
       (district) => {
         plan = newPlan(district);
+        savedId = null;
+        name = "";
         selected = null;
         previous = [];
-        editHistory = history(plan);
         cachedTopoKey = "";
         shadeCache.clear();
         notice = `Loaded ${districts[district].name} (${DISTRICT_TOPO_META[district].watersheds.join(" / ")}).`;
@@ -1084,6 +1121,7 @@ export function renderPlanner(main) {
   const climatePanel = el("section", "", "panel");
   climatePanel.append(el("h2", season === "summer" ? "Summer Climate Stress" : "Winter Snow & Salt Stress"));
   const sliderStack = el("div", "", "climate-sliders");
+  const sliderRefs = [];
 
   function makeLiveSlider(labelText, key, min, max, step, format, isBudget = false) {
     const wrap = el("label", "", "climate-slider");
@@ -1102,6 +1140,7 @@ export function renderPlanner(main) {
       out.textContent = format(nextVal);
       changeClimateOrBudget(isBudget ? "budget" : key, nextVal);
     };
+    sliderRefs.push({ input, output: out, key, isBudget, format });
     wrap.append(top, input);
     return wrap;
   }
@@ -1139,7 +1178,6 @@ export function renderPlanner(main) {
       const optimized = optimize(plan);
       previous.push(plan);
       plan = optimized.plan;
-      editHistory.apply(plan);
       cachedTopoKey = "";
       shadeCache.clear();
       notice = `Four-season optimizer placed ${optimized.steps.length} interventions within budget.`;
@@ -1149,10 +1187,11 @@ export function renderPlanner(main) {
     undoBtn,
     button("Reset", () => {
       plan = newPlan(plan.district);
+      savedId = null;
+      name = "";
       previous = [];
       selected = null;
       paintTool = null;
-      editHistory = history(plan);
       cachedTopoKey = "";
       shadeCache.clear();
       notice = "Reset district to baseline.";
@@ -1167,14 +1206,7 @@ export function renderPlanner(main) {
 
   sidebar.append(deckPanel, climatePanel, inspectorPanel);
   workspace.append(stagePanel, sidebar);
-  main.replaceChildren(kpis, statusBanner, workspace);
-
-  if (imported) {
-    const details = el("details", "", "import-details");
-    details.append(el("summary", `${imported.total - imported.skipped.length} of ${imported.total} Groveform objects modeled`));
-    imported.skipped.forEach(({ index, reason }) => details.append(el("p", `Object ${index + 1} — ${reason}`)));
-    main.insertBefore(details, kpis);
-  }
+  main.replaceChildren(heading, kpis, statusBanner, workspace);
 
   liveRefs = {
     root: main,
@@ -1182,11 +1214,14 @@ export function renderPlanner(main) {
     statusBanner,
     inspector: inspectorPanel,
     draw3d: stage3d.draw,
+    undo: undoBtn,
+    sliders: sliderRefs,
   };
 }
 
 /* ---------- District Impact View (Custom SVG 12-Month Heat + Chloride + Sortable ROI) ---------- */
 export function renderImpact(main) {
+  clearStageObserver();
   const r = impact(plan);
   const head = el("div", "", "impact-header");
   head.append(
@@ -1375,16 +1410,19 @@ export function renderImpact(main) {
 }
 
 export function renderSavedPlans(main) {
-  main.replaceChildren(el("h1", "Saved Plans"));
+  clearStageObserver();
+  const status = el("div", "", "status-banner" + (noticeKind ? " " + noticeKind : ""));
+  status.setAttribute("role", "status");
+  status.append(el("span", noticeKind ? notice : "Plans stay in this browser, ready for your next workshop."));
+  main.replaceChildren(el("h1", "Saved Plans"), el("p", "Compare scenarios and return to any previous district design.", "plan-guide page-lead"), status);
   const records = store().list();
   if (!records.length) {
     const empty = el("section", "", "panel plan-empty");
     empty.append(
       el("span", "No saved plans yet. Save your current scenario from the Planner or click below to store it now."),
-      button("Save Current Plan", () => {
+      button("Save Current Plan", async () => {
         if (!name.trim()) name = `${districts[plan.district].name} Draft`;
-        savePlan(true);
-        renderSavedPlans(main);
+        await savePlan(true);
       }, "primary")
     );
     main.append(empty);
@@ -1409,10 +1447,12 @@ export function renderSavedPlans(main) {
       button("Load", () => openOption(record.id), "primary"),
       button("Delete", async () => {
         store().remove(record.id);
+        notice = `Deleted "${record.name}" from this browser.`;
+        noticeKind = "ok";
+        renderSavedPlans(main);
         if (isHttp) {
           try { await fetch(`/api/plans/${encodeURIComponent(record.id)}`, { method: "DELETE" }); } catch {}
         }
-        renderSavedPlans(main);
       })
     );
     const compare = button("Compare", () => {
@@ -1446,6 +1486,7 @@ export function renderSavedPlans(main) {
 }
 
 export function renderMethodology(main) {
+  clearStageObserver();
   main.replaceChildren(el("h1", "Methodology & Ontario Formulas"));
   const sections = [
     ["Oakville–Mississauga 3D Topography", "Each district models local glacial plain, bluff, and creek valley relief across a 240 m × 160 m site (96 parcels × 400 m²): Speers Rd & GO Industrial (Sixteen Mile Creek), Mississauga City Centre & Hurontario (Cooksville Creek), and Clarkson–Port Credit Lakeshore (Lake Ontario & Credit River)."],

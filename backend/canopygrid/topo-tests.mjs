@@ -52,6 +52,8 @@ test('Backend API serves frontend, districts, 3D topography, plans CRUD, and sha
 
     const jsRes = await fetch(`${base}/planner.js`);
     assert.equal(jsRes.status, 200);
+    const shellRes = await fetch(`${base}/planner-shell.js`);
+    assert.equal(shellRes.status, 200);
 
     for (const asset of ['/cube-studio.html', '/cube-studio.js', '/urban-park.jpg', '/parks/alder.jpg']) {
       const response = await fetch(`${base}${asset}`);
@@ -61,7 +63,7 @@ test('Backend API serves frontend, districts, 3D topography, plans CRUD, and sha
     const viewerRes = await fetch(`${base}/viewer`);
     assert.equal(viewerRes.status, 200);
     const viewerHtml = await viewerRes.text();
-    assert.match(viewerHtml, /3D Topographic Viewer/);
+    assert.match(viewerHtml, /Three-dimensional terrain/);
     assert.match(viewerHtml, /\/backend\/canopygrid\/browser\/index\.js/);
     const viewerModule = await fetch(`${base}/backend/canopygrid/browser/index.js`);
     assert.equal(viewerModule.status, 200);

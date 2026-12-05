@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { compareShade } from './shade.mjs';
@@ -77,7 +77,8 @@ function writePlansStore(plansFile, plans) {
 async function serveStatic(relativePath, response) {
   const cleanRel = relativePath.replace(/^\/+/, '');
   const fullPath = normalize(join(repoRoot, cleanRel));
-  if (!fullPath.startsWith(repoRoot)) {
+  const fromRoot = relative(repoRoot, fullPath);
+  if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) {
     return respond(response, 403, { error: 'Forbidden' });
   }
   try {
@@ -245,6 +246,7 @@ export function createApiServer(options = {}) {
       (path === '/index.html' ||
         path === '/planner.css' ||
         path === '/planner.js' ||
+        path === '/planner-shell.js' ||
         path === '/cube-studio.html' ||
         path === '/cube-studio.js' ||
         path === '/urban-park.jpg' ||

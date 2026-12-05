@@ -39,7 +39,11 @@ export function createPlanStore(storage) {
             const records = [];
             for(let i = 0; i < storage.length; i++){
                 const key = storage.key(i);
-                if (key?.startsWith(prefix)) records.push(load(key.slice(prefix.length)));
+                if (key?.startsWith(prefix)) {
+                    try {
+                        records.push(load(key.slice(prefix.length)));
+                    } catch  {}
+                }
             }
             return records.sort((a, b)=>b.savedAt.localeCompare(a.savedAt));
         },

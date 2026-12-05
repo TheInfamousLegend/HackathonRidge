@@ -141,6 +141,7 @@ test("save, load, compare and export derive identical results", () => {
     b = paint(a, "p1", "permeable_interlock");
   const saved = saves.save("Speers thaw", b);
   assert.deepEqual(saves.load(saved.id).plan, b);
+  map.set("canopygrid:v1:broken", "{");
   assert.equal(saves.list().length, 1);
   assert.equal(comparePlans(a, b).delta.spentCAD, 50000);
   assert.equal(comparePlans(newPlan("lakeshore"), b).comparable, false);
