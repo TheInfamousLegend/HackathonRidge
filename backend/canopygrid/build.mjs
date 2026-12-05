@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 const out = new URL("./browser/", import.meta.url);
 await mkdir(out, { recursive: true });
-for (const name of ["data", "engine", "plans", "groveform", "index"]) {
+for (const name of ["data", "engine", "plans", "groveform", "topography", "index"]) {
   const source = await readFile(new URL(name + ".ts", import.meta.url), "utf8");
   const js = stripTypeScriptTypes(source, { mode: "transform" }).replaceAll(
     /(from ['"]\.\/\w+)\.ts(['"])/g,

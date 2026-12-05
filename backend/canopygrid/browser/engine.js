@@ -247,6 +247,7 @@ export function impact(plan) {
             treatedParcelMeanCoolingC: rows.length ? rows.reduce((n, r)=>n + r.baseline.surfaceC - r.proposal.surfaceC, 0) / rows.length : 0,
             chlorideAvoidedKg: rows.reduce((n, r)=>n + r.baseline.chlorideKgSeason - r.proposal.chlorideKgSeason, 0),
             summerRunoffAvoidedL: rows.reduce((n, r)=>n + r.baseline.summerRunoffL - r.proposal.summerRunoffL, 0),
+            winterRunoffAvoidedL: rows.reduce((n, r)=>n + r.baseline.winterRunoffL - r.proposal.winterRunoffL, 0),
             annualAvoidedCO2eKg: rows.reduce((n, r)=>n + r.proposal.avoidedCO2eKgYear, 0)
         };
     });

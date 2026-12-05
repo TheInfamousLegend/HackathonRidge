@@ -304,6 +304,10 @@ export function impact(plan: Plan) {
         (n, r) => n + r.baseline.summerRunoffL - r.proposal.summerRunoffL,
         0,
       ),
+      winterRunoffAvoidedL: rows.reduce(
+        (n, r) => n + r.baseline.winterRunoffL - r.proposal.winterRunoffL,
+        0,
+      ),
       annualAvoidedCO2eKg: rows.reduce(
         (n, r) => n + r.proposal.avoidedCO2eKgYear,
         0,
