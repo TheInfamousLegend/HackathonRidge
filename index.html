@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -76,7 +76,9 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 .signout { background:transparent; color:var(--paper); border-color:var(--paper); padding:6px 10px }
 @media(max-width:760px){.signin {grid-template-columns:1fr}.signin-left{gap:12px}.signin-form {padding:22px 0}.park{height:36vh;min-height:220px}.park img{object-position:50% 60%}}
 header :focus-visible { outline-color:var(--mint) }
-</style><link rel="stylesheet" href="planner.css"></head>
+.model-views { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px }
+.model-views [aria-current="page"] { background:var(--plum); color:white }
+</style><link rel="stylesheet" href="planner.css"><script defer src="cube-studio.js"></script></head>
 <body><section class="signin" id="signin" aria-labelledby="welcome">
 <div class="signin-left"><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div>
 <form class="signin-form" id="login-form">
@@ -283,6 +285,7 @@ document.querySelector('#signout').onclick = () => {
   render();
   email.focus();
 };
+const cubeEditor = document.createElement('cube-studio');
 function render() {
   login.hidden = signedIn;
   document.querySelector('header').hidden = !signedIn;
@@ -293,7 +296,7 @@ function render() {
     return;
   }
   const id = location.hash.slice(1);
-  const page = Object.hasOwn(pages,id) ? id : 'home';
+  const page = id === 'modeling/cube' ? 'modeling' : Object.hasOwn(pages,id) ? id : 'home';
   document.title = pages[page] + ' · Groveform';
   for (const anchor of nav.children) {
     if (anchor.hash === '#' + page) anchor.setAttribute('aria-current','page');
@@ -302,7 +305,20 @@ function render() {
   main.replaceChildren();
   main.setAttribute('aria-label',pages[page]);
   if (page === 'home') home();
-  else if (page === 'modeling') renderPlanner(main);
+  else if (page === 'modeling') {
+    const views = node('div','','model-views');
+    views.setAttribute('role','group');
+    views.setAttribute('aria-label','Modeling tools');
+    const planner = link('City planner','modeling','button');
+    const cube = link('Cube studio','modeling/cube','button');
+    const showCube = id === 'modeling/cube';
+    (showCube ? cube : planner).setAttribute('aria-current','page');
+    views.append(planner,cube);
+    const workspace = node('section');
+    main.append(views,workspace);
+    if (showCube) workspace.append(cubeEditor);
+    else renderPlanner(workspace);
+  }
   else directory(page);
 }
 window.addEventListener('hashchange',render);
