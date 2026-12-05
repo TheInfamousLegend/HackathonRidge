@@ -269,22 +269,25 @@ export function buildTopographicModel(
   let minElevM = Infinity;
   let maxElevM = -Infinity;
 
+  function sampleEditedElevation(x: number, z: number): number {
+    let y = sampleDistrictElevation(district, x, z, reliefScale);
+    const pCol = clamp(Math.floor((x + halfW) / PARCEL_SIZE_M), 0, 11);
+    const pRow = clamp(Math.floor((z + halfD) / PARCEL_SIZE_M), 0, 7);
+    const parcel = parcelList[pRow * 12 + pCol];
+    if (edits[parcel.id] === "bioswale") {
+      const cx = -halfW + (pCol + 0.5) * PARCEL_SIZE_M;
+      const cz = -halfD + (pRow + 0.5) * PARCEL_SIZE_M;
+      const dist = Math.hypot(x - cx, z - cz);
+      y -= 0.75 * Math.max(0, 1 - dist / 9.5);
+    }
+    return y;
+  }
+
   for (let r = 0; r < rows; r++) {
     const z = -halfD + r * stepZ;
     for (let c = 0; c < cols; c++) {
       const x = -halfW + c * stepX;
-      let y = sampleDistrictElevation(district, x, z, reliefScale);
-
-      // Local grading depression for bioswale interventions
-      const pCol = clamp(Math.floor((x + halfW) / PARCEL_SIZE_M), 0, 11);
-      const pRow = clamp(Math.floor((z + halfD) / PARCEL_SIZE_M), 0, 7);
-      const parcel = parcelList[pRow * 12 + pCol];
-      if (edits[parcel.id] === "bioswale") {
-        const cx = -halfW + (pCol + 0.5) * PARCEL_SIZE_M;
-        const cz = -halfD + (pRow + 0.5) * PARCEL_SIZE_M;
-        const dist = Math.hypot(x - cx, z - cz);
-        y -= 0.75 * Math.max(0, 1 - dist / 9.5);
-      }
+      const y = sampleEditedElevation(x, z);
 
       const idx = r * cols + c;
       elevations[idx] = Number(y.toFixed(3));
@@ -422,7 +425,7 @@ export function buildTopographicModel(
     let sCount = 0;
     for (let sz = -6; sz <= 6; sz += 6) {
       for (let sx = -6; sx <= 6; sx += 6) {
-        const y = sampleDistrictElevation(district, cx + sx, cz + sz, reliefScale);
+        const y = sampleEditedElevation(cx + sx, cz + sz);
         if (y < pMin) pMin = y;
         if (y > pMax) pMax = y;
         pSum += y;
@@ -430,10 +433,10 @@ export function buildTopographicModel(
       }
     }
     const meanElevM = Number((pSum / sCount).toFixed(2));
-    const hL = sampleDistrictElevation(district, cx - 5, cz, reliefScale);
-    const hR = sampleDistrictElevation(district, cx + 5, cz, reliefScale);
-    const hU = sampleDistrictElevation(district, cx, cz - 5, reliefScale);
-    const hD = sampleDistrictElevation(district, cx, cz + 5, reliefScale);
+    const hL = sampleEditedElevation(cx - 5, cz);
+    const hR = sampleEditedElevation(cx + 5, cz);
+    const hU = sampleEditedElevation(cx, cz - 5);
+    const hD = sampleEditedElevation(cx, cz + 5);
     const dhdx = (hR - hL) / 10;
     const dhdz = (hD - hU) / 10;
     const slopePct = Number((Math.hypot(dhdx, dhdz) * 100).toFixed(1));

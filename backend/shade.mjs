@@ -22,22 +22,27 @@ function list(values, name, min, max, parse) {
 }
 
 function building(value, name) {
+  const baseY = value?.baseY === undefined ? 0 : number(value.baseY, `${name}.baseY`, -MAX_COORDINATE, MAX_COORDINATE);
+  const height = number(value?.height, `${name}.height`, 0.01, MAX_COORDINATE);
+  const topY = number(baseY + height, `${name}.max.y`, -MAX_COORDINATE, MAX_COORDINATE);
   return {
-    min: point(value?.min, `${name}.min`),
+    min: { ...point(value?.min, `${name}.min`), y: baseY },
     max: {
       x: number(value?.max?.x, `${name}.max.x`, -MAX_COORDINATE, MAX_COORDINATE),
       z: number(value?.max?.z, `${name}.max.z`, -MAX_COORDINATE, MAX_COORDINATE),
-      y: number(value?.height, `${name}.height`, 0.01, MAX_COORDINATE)
+      y: topY
     }
   };
 }
 
 function canopy(value, name) {
   const radius = number(value?.radius, `${name}.radius`, 0.01, MAX_COORDINATE);
+  const baseY = value?.baseY === undefined ? 0 : number(value.baseY, `${name}.baseY`, -MAX_COORDINATE, MAX_COORDINATE);
+  const centerHeight = number(value?.centerHeight, `${name}.centerHeight`, radius, MAX_COORDINATE);
   return {
     ...point(value, name),
     radius,
-    y: number(value?.centerHeight, `${name}.centerHeight`, radius, MAX_COORDINATE)
+    y: number(baseY + centerHeight, `${name}.centerHeight`, -MAX_COORDINATE, MAX_COORDINATE)
   };
 }
 
@@ -45,7 +50,7 @@ function rayHitsBuilding(sample, sun, box) {
   let enter = 0;
   let leave = Infinity;
   for (const axis of ['x', 'y', 'z']) {
-    const low = axis === 'y' ? 0 : box.min[axis];
+    const low = box.min[axis];
     const high = box.max[axis];
     if (Math.abs(sun[axis]) < 1e-12) {
       if (sample[axis] < low || sample[axis] > high) return false;
@@ -86,14 +91,16 @@ export function compareShade(input) {
   const samples = list(input?.samples, 'samples', 1, 5000, point);
   let baselineCount = 0;
   let proposalCount = 0;
-  const sampleResults = samples.map(point => {
-    const sample = { ...point, y: 0 };
+  const sampleResults = samples.map((pt, idx) => {
+    const rawY = input?.samples?.[idx]?.y;
+    const sampleY = rawY === undefined ? 0 : number(rawY, `samples[${idx}].y`, -MAX_COORDINATE, MAX_COORDINATE);
+    const sample = { ...pt, y: sampleY };
     const baselineShaded = buildings.some(box => rayHitsBuilding(sample, sunDirection, box))
       || existingTrees.some(tree => rayHitsCanopy(sample, sunDirection, tree));
     const proposalShaded = baselineShaded || proposedTrees.some(tree => rayHitsCanopy(sample, sunDirection, tree));
     baselineCount += Number(baselineShaded);
     proposalCount += Number(proposalShaded);
-    return { ...point, baselineShaded, proposalShaded };
+    return { ...pt, baselineShaded, proposalShaded };
   });
   const coverage = count => Number((100 * count / samples.length).toFixed(2));
   return {

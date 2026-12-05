@@ -53,9 +53,11 @@ export function openAtlas(main) {
       buildingInput.add(new Option("Building " + b.id, b.id));
     let month = 6,
       ranking = rankRoofs(buildings, month),
-      chosen = ranking[0].b.id;
+      chosen = ranking[0].b.id,
+      recommendedMode = false;
     function inspect(id, recommended = false) {
       chosen = id;
+      recommendedMode = recommended;
       buildingInput.value = String(id);
       scene?.select(id);
       const item = ranking.find((r) => r.b.id === id),
@@ -101,6 +103,17 @@ export function openAtlas(main) {
           " noon conditions."
         : "Selected roof highlighted in amber.";
     }
+    const profile = find(".atlas-profile");
+    data.weather.forEach((v, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = months[i] + " · " + readings(v.reference);
+      b.setAttribute("aria-label", b.title);
+      b.style.setProperty("--bar", 16 + (v.reference + 8) * 1.4 + "px");
+      b.textContent = months[i][0];
+      b.onclick = () => change(i);
+      profile.append(b);
+    });
     function weather() {
       monthInput.selectedIndex = month;
       const r = data.weather[month];
@@ -115,17 +128,8 @@ export function openAtlas(main) {
         " across " +
         r.days +
         " days.";
-      const profile = find(".atlas-profile");
-      profile.replaceChildren();
-      data.weather.forEach((v, i) => {
-        const b = document.createElement("button");
-        b.title = months[i] + " · " + readings(v.reference);
-        b.setAttribute("aria-label", b.title);
+      Array.from(profile.children).forEach((b, i) => {
         b.setAttribute("aria-pressed", String(i === month));
-        b.style.setProperty("--bar", 16 + (v.reference + 8) * 1.4 + "px");
-        b.textContent = months[i][0];
-        b.onclick = () => change(i);
-        profile.append(b);
       });
       scene?.month(month);
     }
@@ -133,7 +137,7 @@ export function openAtlas(main) {
       month = i;
       ranking = rankRoofs(buildings, i);
       weather();
-      inspect(chosen);
+      inspect(chosen, recommendedMode && ranking[0].b.id === chosen);
     }
     monthInput.onchange = () => change(monthInput.selectedIndex);
     buildingInput.onchange = () => inspect(Number(buildingInput.value));
