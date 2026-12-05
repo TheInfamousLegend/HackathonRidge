@@ -27,9 +27,6 @@ small { font-size:.85rem }
 .hero { display:grid; grid-template-columns:1.2fr 1fr; background:var(--surface); border:1px solid var(--line); border-radius:16px; overflow:hidden }
 .intro { padding:clamp(24px,4vw,55px) }
 .hero p { margin:14px 0 22px; max-width:440px }
-.map { position:relative; overflow:hidden; min-height:190px; background-color:var(--mint); background-image:repeating-linear-gradient(28deg,transparent 0 26px,#E6E6E677 27px 28px),repeating-linear-gradient(-62deg,transparent 0 26px,#E6E6E677 27px 28px) }
-.map::before { content:''; position:absolute; width:130%; height:250%; border:26px solid var(--teal); border-radius:47%; top:-65%; left:24%; transform:rotate(25deg); box-shadow:0 0 0 8px var(--paper),0 0 0 11px var(--teal),0 0 0 26px var(--mint),0 0 0 29px var(--teal),0 0 0 44px var(--surface),0 0 0 47px var(--teal),0 0 0 66px var(--mint),0 0 0 68px var(--teal) }
-.map::after { content:''; position:absolute; inset:0; background:linear-gradient(28deg,transparent 42%,var(--ink) 42.4%,var(--orange) 42.8% 45%,var(--ink) 45.4%,transparent 45.8%) }
 button,input,.button { font:inherit }
 button,.button { display:inline-block; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 14px; text-decoration:none; cursor:pointer }
 .primary { background:var(--orange); border-color:var(--ink); color:var(--ink) }
@@ -46,11 +43,15 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 .count { font:normal .95rem 'Segoe UI',sans-serif; color:var(--teal) }
 .empty,.card p { margin:9px 0 }
 .search { background:var(--surface); color:var(--ink); width:min(100%,480px); padding:12px; border:1px solid var(--teal); border-radius:8px; margin:20px 0 0 }
-.art { position:relative; height:110px; border-radius:6px; overflow:hidden; margin-bottom:15px; background-color:var(--teal); background-image:repeating-linear-gradient(37deg,transparent 0 28px,var(--paper) 29px 34px),repeating-linear-gradient(-52deg,var(--mint) 0 55px,var(--teal) 56px 95px,var(--orange) 96px 103px) }
-.art.b { background-size:125% 140%; transform:scaleX(-1); background-blend-mode:multiply }
-.art.c { background-size:80% 160%; background-position:35px 18px }
+.park-photo { position:relative; margin:0; overflow:hidden; background:var(--teal) }
+.park-photo img { display:block; width:100%; height:100%; object-fit:cover }
+.park-photo figcaption { position:absolute; bottom:0; right:0; padding:4px 9px; border-radius:5px 0 0; background:#242a2de0; font-size:12px }
+.park-photo a { color:white }
+.hero-photo { min-height:190px }
+.hero-photo img { position:absolute; inset:0 }
+.card-photo { height:clamp(135px,13vw,200px); margin-bottom:15px; border-radius:6px }
 .section-title { margin:28px 0 12px }
-@media(max-width:760px){header{flex-wrap:wrap;gap:8px}nav{order:3;width:100%}nav a{padding:6px 8px}.hero{grid-template-columns:1fr}.map{min-height:95px}.columns{grid-template-columns:1fr}main{padding:20px 4vw}}
+@media(max-width:760px){header{flex-wrap:wrap;gap:8px}nav{order:3;width:100%}nav a{padding:6px 8px}.hero{grid-template-columns:1fr}.hero-photo{min-height:140px}.columns{grid-template-columns:1fr}main{padding:20px 4vw}}
 [hidden] { display:none !important }
 .signin { display:grid; grid-template-columns:1fr 1fr; min-height:100vh; min-height:100svh }
 .signin-left { padding:clamp(24px,4vw,72px); display:flex; flex-direction:column; gap:40px }
@@ -86,9 +87,9 @@ header :focus-visible { outline-color:var(--mint) }
 'use strict';
 const pages = {home:'Home', modeling:'Modeling', explore:'Explore projects', friends:'Friends', files:'Your files'};
 const projects = [
-  ['Alder Commons','Neighborhood park','A tree-lined promenade around a shared garden.'],
-  ['Harbour Steps','Waterfront','Pocket ponds and seating along a waterfront walk.'],
-  ['Juniper Court','Pocket park','A compact courtyard planted for shade.']
+  ['Alder Commons','Neighborhood park','A tree-lined promenade around a shared garden.','rocr'],
+  ['Harbour Steps','Waterfront','Pocket ponds and seating along a waterfront walk.','coga'],
+  ['Juniper Court','Pocket park','A compact courtyard planted for shade.','keaq']
 ];
 const designers = [['Mira Chen','Landscape architect'],['Amir Khan','Urban planner'],['Jo Rivera','Community designer']];
 const main = document.querySelector('main');
@@ -132,12 +133,31 @@ function row(title, detail) {
   line.append(text);
   return line;
 }
+const parkPhotos = {
+  nama: ['National Mall', 'The World War II Memorial with the Lincoln Memorial in the distance.'],
+  rocr: ['Rock Creek Park', 'A bridge crossing a wooded creek in Rock Creek Park.'],
+  coga: ['Constitution Gardens', 'The Washington Monument beyond Constitution Gardens Pond.'],
+  keaq: ['Kenilworth Aquatic Gardens', 'A pond filled with lotus at Kenilworth Aquatic Gardens.']
+};
+function parkPhoto(id, style) {
+  const [location, description] = parkPhotos[id];
+  const figure = node('figure','','park-photo ' + style);
+  const image = node('img');
+  image.src = 'parks/' + id + '.jpg';
+  image.alt = description;
+  const caption = node('figcaption');
+  const source = node('a',location + ' · NPS');
+  source.href = 'https://www.nps.gov/' + id + '/index.htm';
+  caption.append(source);
+  figure.append(image,caption);
+  return figure;
+}
 function projectCards(entries) {
   const grid = node('div','','grid');
   for (const project of entries) {
-    const [name,type,description] = project;
+    const [name,type,description,photo] = project;
     const card = node('article','','card');
-    card.append(node('div','','art ' + ['a','b','c'][projects.indexOf(project)]),node('small',type),node('h3',name),node('p',description));
+    card.append(parkPhoto(photo,'card-photo'),node('small',type),node('h3',name),node('p',description));
     grid.append(card);
   }
   return grid;
@@ -146,7 +166,7 @@ function home() {
   const hero = node('section','','hero');
   const intro = node('div','','intro');
   intro.append(node('h1','Your design studio'),node('p','Your greenspace designs, design circle, and project inspiration in one place.'),link('Browse projects','explore','button primary'));
-  hero.append(intro,node('div','','map'));
+  hero.append(intro,parkPhoto('nama','hero-photo'));
   const saved = files(), friends = read('friends');
   const columns = node('div','','columns');
   const designs = sectionPanel('Saved designs',saved.length,'files','View files');
