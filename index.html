@@ -90,9 +90,28 @@ header :focus-visible { outline-color:var(--mint) }
 <header hidden><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div><nav aria-label="Workspace sections"></nav><span class="avatar" aria-label="Groveform workspace">GF</span><button class="signout" id="signout">Sign out</button></header>
 <main id="content" hidden></main>
 <script type="module">
-import {renderPlanner, openOption, openGrove, listOptions} from "./planner.js";
+import {
+  renderPlanner,
+  renderImpact,
+  renderSavedPlans,
+  renderMethodology,
+  exportCurrentBrief,
+  openOption,
+  openGrove,
+  listOptions,
+} from "./planner.js";
 'use strict';
-const pages = {home:'Home', modeling:'Modeling', explore:'Explore projects', friends:'Friends', files:'Your files'};
+const pages = {
+  home:'Home',
+  planner:'CanopyGrid planner',
+  impact:'District impact',
+  saved:'Saved plans',
+  methodology:'Methodology',
+  modeling:'Modeling',
+  explore:'Explore projects',
+  friends:'Friends',
+  files:'Your files',
+};
 const projects = [
   ['Alder Commons','Neighborhood park','A tree-lined promenade around a shared garden.','alder'],
   ['Harbour Steps','Waterfront','Pocket ponds and seating along a waterfront walk.','harbour'],
@@ -168,7 +187,7 @@ function projectCards(entries) {
 function home() {
   const hero = node('section','','hero');
   const intro = node('div','','intro');
-  intro.append(node('h1','Your design studio'),node('p','Your greenspace designs, design circle, and project inspiration in one place.'),link('Open planner','modeling','button primary'),link('Browse projects','explore','button'));
+  intro.append(node('h1','Your design studio'),node('p','Your greenspace designs, design circle, and project inspiration in one place.'),link('Open planner','planner','button primary'),link('Browse projects','explore','button'));
   const gallery = node('div','','hero-gallery');
   gallery.append(parkPhoto('studio','hero-photo'),parkPhoto('juniper','hero-photo'));
   hero.append(intro,gallery);
@@ -249,6 +268,13 @@ function directory(page) {
 }
 const nav = document.querySelector('nav');
 for (const [id,title] of Object.entries(pages)) nav.append(link(title,id));
+const exportButton = node('button','Export brief','primary');
+exportButton.type = 'button';
+exportButton.onclick = exportCurrentBrief;
+nav.after(exportButton);
+const terrainLink = node('a','3D terrain');
+terrainLink.href = '/viewer';
+nav.append(terrainLink);
 let signedIn = location.hash === '#modeling';
 document.querySelector('#demo').onclick=()=>{signedIn=true; location.hash='modeling'; render();};
 const login = document.querySelector('#signin');
@@ -319,10 +345,13 @@ function render() {
     if (showCube) workspace.append(cubeEditor);
     else renderPlanner(workspace);
   }
+  else if (page === 'planner') renderPlanner(main);
+  else if (page === 'impact') renderImpact(main);
+  else if (page === 'saved') renderSavedPlans(main);
+  else if (page === 'methodology') renderMethodology(main);
   else directory(page);
 }
 window.addEventListener('hashchange',render);
 window.addEventListener('storage',render);
 render();
 </script></body></html>
-

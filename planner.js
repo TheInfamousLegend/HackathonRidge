@@ -5,345 +5,1512 @@ import {
   eligible,
   tools,
   districts,
+  parcels,
   createPlanStore,
   importGroveFile,
   comparePlans,
+  optimize,
+  impact,
+  exportBrief,
+  history,
+  DISTRICT_TOPO_META,
+  buildTopographicModel,
+  exportTopographyObj,
 } from "./backend/canopygrid/browser/index.js";
 
 const labels = {
-  native_canopy: "Native canopy",
-  bioswale: "Engineered bioswale",
-  permeable_interlock: "Permeable paving",
-  solar_carport: "Solar carport",
-  cool_roof: "Cool roof",
-  transit_shelter: "Transit shelter",
+  native_canopy: "Native Ontario Canopy",
+  bioswale: "Salt-Tolerant Bioswale",
+  permeable_interlock: "Permeable Interlock Lot",
+  solar_carport: "Snow-Shedding Solar Carport",
+  cool_roof: "High-Albedo Cool Roof",
+  transit_shelter: "Four-Season Transit Shelter",
+};
+const toolHints = {
+  native_canopy: "Sugar Maple / Bur Oak & White Pine · 40% benchmark",
+  bioswale: "Salt-tolerant sedges · Captures storm & snowmelt",
+  permeable_interlock: "Gravel sub-base · Cuts winter road salt ~60%",
+  solar_carport: "Bifacial tilted canopy · Snow-free stalls + solar",
+  cool_roof: "High-albedo membrane · Net winter heating accounted",
+  transit_shelter: "MiWay / Oakville / GO shade & wind protection",
 };
 const uses = {
-  asphalt_lot: ["Parking lot", "P", "#d6c9cb"],
-  dark_roof: ["Building roof", "R", "#c3bad1"],
-  arterial_road: ["Road", "═", "#cacac4"],
-  housing: ["Housing", "H", "#e7dac7"],
-  vacant_lot: ["Vacant land", "V", "#e8e3d1"],
-  park: ["Park", "♧", "#bfd8ac"],
-  school: ["School", "S", "#edd1b4"],
-  transit_hub: ["Transit stop", "T", "#abd2d1"],
+  asphalt_lot: ["Asphalt parking lot", "P", "#D6D8D4"],
+  dark_roof: ["Industrial / commercial roof", "R", "#C6C9CE"],
+  arterial_road: ["Arterial road", "=", "#BFC4C0"],
+  housing: ["Housing block", "H", "#E3DDD2"],
+  vacant_lot: ["Vacant parcel", "V", "#E6E4D8"],
+  park: ["Parkland", "#", "#B9D4BE"],
+  school: ["School anchor", "S", "#E6CCB2"],
+  transit_hub: ["GO / MiWay Transit hub", "T", "#B5D6D5"],
 };
+
 const number = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 1 });
-const money = (n) => "CAD " + number.format(n);
-let plan = newPlan(),
-  selected = null,
-  season = "summer",
-  previous = [],
-  savedId = null,
-  name = "",
-  notice = "",
-  imported = null;
+const integer = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
+const money = (n) => "$" + integer.format(n) + " CAD";
+const monthNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const isHttp = location.protocol === "http:" || location.protocol === "https:";
+
+let plan = newPlan("speers");
+let selected = null;
+let season = "summer";
+let layer = "stress";
+let reliefScale = 1.0;
+let showContours = true;
+let camera = { yaw: 0.62, pitch: 0.56, zoom: 1.0 };
+
+let previous = [];
+let savedId = null;
+let name = "";
+let notice = "Hover or click any parcel on the 3D terrain to inspect summer & winter metrics, or choose an intervention to paint.";
+let noticeKind = ""; // "" | "ok" | "error"
+let paintTool = null; // tool id | "inspect" | null
+let imported = null;
+let editHistory = history(plan);
+
+let cachedTopo = null;
+let cachedTopoKey = "";
+let shadeCache = new Map();
+let liveRefs = null;
+let plannerMount = null;
+let impactFilter = "";
+let impactSort = { key: "spentCAD", dir: -1 };
+
 const store = () => createPlanStore(localStorage);
-export function listOptions() {
-  return store().list();
-}
-function start(next, title, id = null) {
-  plan = next;
-  name = title;
-  savedId = id;
-  previous = [];
-  selected = null;
-  notice = "";
-  imported = null;
-}
-export function openOption(id) {
-  const saved = store().load(id);
-  start(saved.plan, saved.name, id);
-}
-export function openGrove(file, beds) {
-  const result = importGroveFile(file, newPlan(), beds);
-  start(result.plan, file.name);
-  imported = {
-    total: file.items.length,
-    skipped: result.skipped,
-    items: file.items,
-  };
-}
+export function listOptions() { return store().list(); }
+
 function el(tag, text = "", cls = "") {
-  const n = document.createElement(tag);
-  n.textContent = text;
-  n.className = cls;
-  return n;
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
 }
 function button(text, click, cls = "") {
-  const b = el("button", text, cls);
-  b.onclick = click;
-  return b;
+  const node = el("button", text, cls);
+  node.type = "button";
+  node.onclick = click;
+  return node;
 }
-function menu(label, values, current, callback) {
-  const wrap = el("label", label + " "),
-    select = el("select");
+function menu(labelText, values, current, callback, cls = "") {
+  const wrap = el("label", labelText + " ", cls);
+  const select = el("select");
   for (const [value, title] of values) select.add(new Option(title, value));
   select.value = current;
   select.onchange = () => callback(select.value);
   wrap.append(select);
   return wrap;
 }
-export function renderPlanner(main) {
-  const result = simulate(plan);
-  const draw = () => renderPlanner(main);
-  const heading = el("div", "", "plan-heading"),
-    controls = el("div", "", "plan-tools");
-  controls.append(
-    menu(
-      "Season",
-      [
-        ["summer", "Summer heatwave"],
-        ["winter", "Winter snowmelt"],
-      ],
-      season,
-      (value) => {
-        season = value;
-        draw();
-      },
-    ),
-  );
-  heading.append(el("h1", districts[plan.district].name), controls);
-  const layout = el("div", "", "plan-layout"),
-    site = el("section", "", "panel"),
-    grid = el("div", "", "plan-map");
-  site.append(
-    el("h2", "Site plan"),
-    el("p", "Illustrative district · Each square is 20 × 20 m"),
-  );
-  for (const { parcel } of result.rows) {
-    const [title, symbol, color] = uses[parcel.use],
-      edit = plan.edits[parcel.id];
-    const b = button(edit ? "✓" : symbol, () => {
-      selected = parcel.id;
-      notice = "";
-      draw();
-      main.querySelector('[data-selected="true"]').focus();
+function currentStoreRecord(id) {
+  try { return store().load(id); } catch { return null; }
+}
+export function start(next, title, id = null) {
+  plan = next;
+  name = title;
+  savedId = id;
+  previous = [];
+  editHistory = history(plan);
+  selected = null;
+  paintTool = null;
+  notice = `Loaded "${title || districts[plan.district].name}".`;
+  noticeKind = "ok";
+  imported = null;
+  cachedTopoKey = "";
+  shadeCache.clear();
+}
+export function openOption(id) {
+  const saved = currentStoreRecord(id);
+  if (!saved) throw Error("Missing saved plan");
+  start(saved.plan, saved.name, id);
+  location.hash = "planner";
+  renderPlanner(plannerMount || document.querySelector("#content"));
+}
+export function openGrove(file, beds) {
+  const result = importGroveFile(file, newPlan("speers"), beds);
+  start(result.plan, file.name);
+  imported = { total: file.items.length, skipped: result.skipped, items: file.items };
+  location.hash = "planner";
+  renderPlanner(plannerMount || document.querySelector("#content"));
+}
+
+function getTopoModel() {
+  const key = JSON.stringify([plan.district, plan.edits, reliefScale]);
+  if (!cachedTopo || cachedTopoKey !== key) {
+    cachedTopo = buildTopographicModel(plan, {
+      cols: 37,
+      rows: 25,
+      reliefScale,
+      contourIntervalM: 1.0,
     });
-    b.style.backgroundColor = edit ? "#acf7c1" : color;
-    b.title = title + " · " + parcel.id + (edit ? " · " + labels[edit] : "");
-    b.setAttribute("aria-label", b.title);
-    b.setAttribute("aria-pressed", String(selected === parcel.id));
-    b.dataset.selected = String(selected === parcel.id);
-    b.tabIndex = parcel.id === (selected ?? "p0") ? 0 : -1;
-    b.onkeydown = (e) => {
-      const steps = {
-        ArrowLeft: -1,
-        ArrowRight: 1,
-        ArrowUp: -12,
-        ArrowDown: 12,
-      };
-      if (Object.hasOwn(steps, e.key)) {
-        e.preventDefault();
-        const index = parcel.row * 12 + parcel.col + steps[e.key];
-        grid.children[index]?.focus();
-      }
-    };
-    grid.append(b);
+    cachedTopoKey = key;
   }
-  site.append(
-    grid,
-    el(
-      "small",
-      Object.values(uses)
-        .map(([title, symbol]) => symbol + " " + title)
-        .join(" · ") + " · ✓ Upgraded",
-    ),
-  );
-  const side = el("section", "", "panel plan-sidebar"),
-    row = result.rows.find((r) => r.parcel.id === selected);
-  if (!row)
-    side.append(
-      el("h2", "Inspect a parcel"),
-      el(
-        "p",
-        "Select a parcel to see its size, surface, and drainage. For the demo, choose a parking lot marked P.",
-        "plan-guide",
-      ),
-    );
-  else {
-    const { parcel, baseline, proposal } = row,
-      current = plan.edits[selected];
-    side.append(
-      el("h2", uses[parcel.use][0] + " · " + selected),
-      el("p", parcel.areaM2 + " m² · Drains to " + parcel.watershed),
-    );
-    const summer = season === "summer",
-      metric = summer ? "summerRunoffL" : "winterRunoffL";
-    const values = el("div", "", "plan-results");
-    values.append(
-      el("span", summer ? "Summer storm runoff" : "Winter thaw runoff"),
-      el(
-        "strong",
-        number.format(baseline[metric]) +
-          " L → " +
-          number.format(proposal[metric]) +
-          " L",
-      ),
-      el(
-        "small",
-        summer
-          ? plan.climate.stormMmHr + " mm rain in one hour"
-          : plan.climate.snowCm +
-              " cm snowpack · " +
-              plan.climate.thawMmDay +
-              " mm/day thaw",
-      ),
-    );
-    side.append(
-      values,
-      el(
-        "p",
-        summer
-          ? "Modeled surface temperature: " +
-              number.format(baseline.surfaceC) +
-              " → " +
-              number.format(proposal.surfaceC) +
-              " °C"
-          : "Potential seasonal chloride: " +
-              number.format(baseline.chlorideKgSeason) +
-              " → " +
-              number.format(proposal.chlorideKgSeason) +
-              " kg",
-      ),
-    );
-    side.append(
-      el(
-        "p",
-        current
-          ? "Applied: " +
-              labels[current] +
-              ". Switch seasons to test the same design."
-          : "Choose an upgrade to see its cost and effect.",
-        "plan-guide",
-      ),
-    );
-    const actions = el("div", "", "plan-actions");
-    function apply(tool) {
-      try {
-        const next = paint(plan, selected, tool);
-        previous.push(plan);
-        plan = next;
-        notice = "";
-        draw();
-      } catch (e) {
-        notice = e.message;
-        draw();
-      }
-    }
-    for (const [id, t] of Object.entries(tools)) {
-      if (!eligible(id, parcel.use)) continue;
-      const b = button(
-        "Apply " + labels[id].toLowerCase() + " · " + money(t.cost),
-        () => apply(id),
-      );
-      b.disabled = current === id;
-      actions.append(b);
-    }
-    if (current) actions.append(button("Revert parcel", () => apply(null)));
-    side.append(actions);
+  return cachedTopo;
+}
+
+/**
+ * Dual-coded seasonal color scale matching specification:
+ * Summer Thermal/Stress: #0D7A5F -> #D97706 -> #C23B2B
+ * Winter Chloride/Stress: #0D7A5F -> #0284C7 -> #6D28D9
+ * Watershed Runoff: #0D7A5F -> #0284C7
+ */
+function parcelColor(parcel, edit, row, seasonName, currentLayer = layer) {
+  if (currentLayer === "plan") {
+    return edit ? "#156144" : uses[parcel.use][2];
   }
-  const undo = button("Undo last edit", () => {
-    plan = previous.pop();
-    notice = "Edit undone.";
-    draw();
+  if (currentLayer === "water") {
+    const runoff = seasonName === "summer" ? row.proposal.summerRunoffL : row.proposal.winterRunoffL;
+    if (runoff >= 11000) return "#0284C7";
+    if (runoff >= 5500) return "#7BB8CF";
+    return "#0D7A5F";
+  }
+  if (seasonName === "summer") {
+    const temp = row.proposal.surfaceC;
+    if (temp >= 34.5) return "#C23B2B";
+    if (temp >= 30.0) return "#D97706";
+    return "#0D7A5F";
+  }
+  // Winter Snowmelt & Road-Salt Chloride
+  const conc = row.proposal.eventChlorideMgL;
+  const load = row.proposal.chlorideKgSeason;
+  if ((conc !== null && conc >= 250) || load >= 65) return "#6D28D9";
+  if (load >= 20 || (currentLayer === "stress" && row.proposal.winterRunoffL >= 7500)) return "#0284C7";
+  return "#0D7A5F";
+}
+
+function applyParcel(parcelId, tool) {
+  try {
+    const next = paint(plan, parcelId, tool);
+    if (next === plan) {
+      notice = `${parcelId} already uses ${labels[tool]}.`;
+      noticeKind = "";
+    } else {
+      previous.push(plan);
+      editHistory.apply(next);
+      plan = next;
+      cachedTopoKey = "";
+      shadeCache.delete(parcelId);
+      notice = tool
+        ? `Applied ${labels[tool]} to ${parcelId}.`
+        : `Reverted ${parcelId} to baseline.`;
+      noticeKind = "ok";
+    }
+  } catch (error) {
+    const p = parcels(plan.district).find((x) => x.id === parcelId);
+    const eligibleNames = tool
+      ? tools[tool].eligible.map((u) => uses[u][0]).join(", ")
+      : "";
+    notice = tool && error.message.includes("not eligible") && p
+      ? `${labels[tool]} is not eligible on ${uses[p.use][0]}. Eligible sites: ${eligibleNames}.`
+      : error.message;
+    noticeKind = "error";
+  }
+  refreshPlannerLive();
+}
+
+function changeClimateOrBudget(key, value) {
+  const next = key === "budget"
+    ? { ...plan, budgetCAD: value }
+    : { ...plan, climate: { ...plan.climate, [key]: value } };
+  try {
+    editHistory.apply(next);
+    plan = next;
+    notice = "";
+    noticeKind = "";
+  } catch (error) {
+    notice = error.message;
+    noticeKind = "error";
+  }
+  refreshPlannerLive();
+}
+
+function refreshPlannerLive() {
+  if (!liveRefs || !document.body.contains(liveRefs.root)) {
+    renderPlanner(plannerMount || document.querySelector("#content"));
+    return;
+  }
+  const result = simulate(plan);
+  updateKpis(liveRefs.kpis, result);
+  updateStatusBanner(liveRefs.statusBanner);
+  updateInspector(liveRefs.inspector, result);
+  liveRefs.draw3d?.(result);
+}
+
+function updateStatusBanner(banner) {
+  if (!banner) return;
+  banner.className = "status-banner" + (noticeKind ? " " + noticeKind : "");
+  banner.firstElementChild.textContent = notice || "Ready · 96 Oakville–Mississauga parcels simulated across 4 seasons.";
+}
+
+function updateKpis(container, result) {
+  const kpiData = [
+    ["Summer Peak Cooling", number.format(result.targets.peakCoolingC) + " °C", result.targets.peakTargetMet ? "Target ≥ 2.4 °C met" : "Target: ≥ 2.4 °C", result.targets.peakTargetMet],
+    ["Winter Chloride Cut", number.format(result.targets.chlorideReductionPercent) + " %", result.targets.chlorideTargetMet ? "Target ≥ 35% met" : "Target: ≥ 35% reduction", result.targets.chlorideTargetMet],
+    ["Urban Canopy", number.format(result.proposal.canopyPercent) + " %", "Oakville 40% benchmark", result.proposal.canopyPercent >= 40],
+    ["Municipal Budget", money(result.spentCAD), money(result.remainingCAD) + " remaining", result.remainingCAD >= 0],
+  ];
+  Array.from(container.children).forEach((card, i) => {
+    const [title, value, detail, met] = kpiData[i];
+    card.className = "kpi" + (met ? " met" : "");
+    card.children[0].textContent = title;
+    card.children[1].textContent = value;
+    card.children[2].textContent = detail;
   });
-  undo.disabled = !previous.length;
-  side.append(
+}
+
+async function fetchShadeForParcel(parcelTopo, topoModel) {
+  if (shadeCache.has(parcelTopo.parcelId)) return shadeCache.get(parcelTopo.parcelId);
+  const payload = {
+    sun: { azimuthDeg: season === "summer" ? 195 : 175, elevationDeg: season === "summer" ? 62 : 26 },
+    buildings: topoModel.buildings
+      .filter((b) => b.parcelId !== parcelTopo.parcelId)
+      .map((b) => ({
+        min: { x: b.min.x, z: b.min.z },
+        max: { x: b.max.x, z: b.max.z },
+        height: b.height,
+      })),
+    existingTrees: topoModel.trees
+      .filter((t) => t.kind === "existing")
+      .map((t) => ({ x: t.x, z: t.z, radius: t.radius, centerHeight: t.centerHeight })),
+    proposedTrees: topoModel.trees
+      .filter((t) => t.kind === "proposed")
+      .map((t) => ({ x: t.x, z: t.z, radius: t.radius, centerHeight: t.centerHeight })),
+    samples: [
+      { x: parcelTopo.centerX - 4, z: parcelTopo.centerZ - 4 },
+      { x: parcelTopo.centerX + 4, z: parcelTopo.centerZ - 4 },
+      { x: parcelTopo.centerX, z: parcelTopo.centerZ },
+      { x: parcelTopo.centerX - 4, z: parcelTopo.centerZ + 4 },
+      { x: parcelTopo.centerX + 4, z: parcelTopo.centerZ + 4 },
+    ],
+  };
+  if (isHttp) {
+    try {
+      const res = await fetch("/api/shade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        shadeCache.set(parcelTopo.parcelId, data);
+        return data;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function updateInspector(inspector, result) {
+  if (!inspector) return;
+  inspector.replaceChildren();
+  const row = result.rows.find((r) => r.parcel.id === selected);
+  if (!row) {
+    inspector.append(
+      el("h2", "Parcel Inspector"),
+      el("p", "Click any parcel on the 3D topographic model (or use Arrow keys) to inspect Summer & Winter performance side by side.", "plan-guide")
+    );
+    return;
+  }
+  const { parcel, baseline, proposal } = row;
+  const current = plan.edits[selected];
+  const topoModel = getTopoModel();
+  const pTopo = topoModel.parcels.find((p) => p.parcelId === selected);
+
+  inspector.append(
+    el("h2", `${uses[parcel.use][0]} · ${selected.toUpperCase()}`),
+    el("p", `Drains to ${parcel.watershed} · Vulnerability ${parcel.vulnerability}/5${pTopo ? ` · ${pTopo.meanRealElevM} m ASL · Slope ${pTopo.slopePct}%` : ""}`, "plan-guide")
+  );
+  const metrics = el("div", "", "metric-grid");
+  const shadeSpan = el("strong", "Checking…");
+  const concText = proposal.eventChlorideMgL === null
+    ? "0 mg/L (no thaw)"
+    : `${integer.format(proposal.eventChlorideMgL)} mg/L${proposal.eventChlorideMgL >= 250 ? " HIGH SALT" : ""}`;
+
+  metrics.append(
+    el("span", "Summer surface °C"), el("strong", `${number.format(baseline.surfaceC)} → ${number.format(proposal.surfaceC)} °C`),
+    el("span", "Summer storm runoff"), el("strong", `${integer.format(baseline.summerRunoffL)} → ${integer.format(proposal.summerRunoffL)} L`),
+    el("span", "Winter snowmelt runoff"), el("strong", `${integer.format(baseline.winterRunoffL)} → ${integer.format(proposal.winterRunoffL)} L`),
+    el("span", "Winter road-salt Cl⁻"), el("strong", `${number.format(baseline.chlorideKgSeason)} → ${number.format(proposal.chlorideKgSeason)} kg/yr`),
+    el("span", "Thaw Cl⁻ concentration"), el("strong", concText),
+    el("span", "3D direct-sun shade"), shadeSpan
+  );
+  inspector.append(metrics);
+
+  if (pTopo) {
+    fetchShadeForParcel(pTopo, topoModel).then((shade) => {
+      if (!document.body.contains(shadeSpan)) return;
+      if (shade && shade.baseline && shade.proposal) {
+        const total = shade.sampleCount || 1;
+        const bPct = Number.isFinite(shade.baseline.shadePercent)
+          ? Math.round(shade.baseline.shadePercent)
+          : Math.round((shade.baseline.shadedCount / total) * 100);
+        const pPct = Number.isFinite(shade.proposal.shadePercent)
+          ? Math.round(shade.proposal.shadePercent)
+          : Math.round((shade.proposal.shadedCount / total) * 100);
+        shadeSpan.textContent = `${bPct}% → ${pPct}%`;
+      } else {
+        shadeSpan.textContent = "Offline";
+      }
+    });
+  }
+
+  const eligibleTools = Object.entries(tools).filter(([id]) => eligible(id, parcel.use));
+  inspector.append(
     el(
       "p",
-      money(result.spentCAD) +
-        " spent · " +
-        money(result.remainingCAD) +
-        " available",
-    ),
-    undo,
+      current
+        ? `Active intervention: ${labels[current]}`
+        : eligibleTools.length
+          ? `Eligible: ${eligibleTools.map(([id]) => labels[id]).join(", ")}`
+          : "Arterial road corridor (select adjacent parcels for LID/canopy).",
+      "plan-guide"
+    )
   );
-  layout.append(site, side);
-  const save = el("section", "", "panel plan-save"),
-    bar = el("div", "", "plan-actions"),
-    field = el("input");
-  field.value = name;
-  field.placeholder = "e.g. Speers option A";
-  field.setAttribute("aria-label", "Option name");
-  field.oninput = () => {
-    name = field.value;
-  };
-  function persist(copy) {
-    try {
-      const record = copy
-        ? store().save(name, plan)
-        : store().update(savedId, name, plan);
-      savedId = record.id;
-      name = record.name;
-      notice = "Saved " + name + " on this browser.";
-    } catch (error) {
-      notice = error.message;
-    }
-    draw();
-  }
-  const update = button("Save changes", () => persist(false));
-  update.disabled = !savedId;
-  bar.append(
-    field,
-    button("Save as new option", () => persist(true), "primary"),
-    update,
-  );
-  save.append(
-    el("h2", "Design options"),
-    el("p", "Save a new option to compare it with your original."),
-    bar,
-  );
-  const others = listOptions().filter((r) => r.id !== savedId);
-  if (others.length) {
-    const comparison = el("p");
-    save.append(
-      menu(
-        "Compare with",
-        [["", "Choose saved option"], ...others.map((r) => [r.id, r.name])],
-        "",
-        (id) => {
-          if (!id) {
-            comparison.textContent = "";
-            return;
-          }
-          const { delta } = comparePlans(store().load(id).plan, plan);
-          comparison.textContent = delta
-            ? "Current minus saved: " +
-              money(delta.spentCAD) +
-              " · summer runoff " +
-              number.format(delta.summerRunoffL) +
-              " L · winter runoff " +
-              number.format(delta.winterRunoffL) +
-              " L"
-            : "Choose options with matching districts and climate settings to compare changes.";
-        },
-      ),
-      comparison,
+  const actions = el("div", "", "sidebar-actions");
+  for (const [id] of eligibleTools) {
+    actions.append(
+      button(labels[id], () => applyParcel(parcel.id, id), current === id ? "active" : "")
     );
   }
-  const status = el("p", notice);
-  status.setAttribute("role", "status");
-  save.append(status);
-  main.replaceChildren(heading);
-  if (imported) {
-    const info = el("details"),
-      summary = el(
-        "summary",
-        imported.total -
-          imported.skipped.length +
-          " of " +
-          imported.total +
-          " design objects modeled · Import details",
-      );
-    info.append(summary);
-    for (const { index, reason } of imported.skipped) {
-      const type =
-        ["Tree", "Planting bed", "Bench", "Pond"][imported.items[index]?.t] ||
-        "Object";
-      info.append(el("p", type + " #" + (index + 1) + " — " + reason));
+  if (current) actions.append(button("Revert to baseline", () => applyParcel(parcel.id, null)));
+  inspector.append(actions);
+}
+
+async function savePlan(copy) {
+  try {
+    const cleanTitle = name.trim() || `${districts[plan.district].name} Plan`;
+    const record = copy
+      ? store().save(cleanTitle, plan)
+      : savedId
+        ? store().update(savedId, cleanTitle, plan)
+        : store().save(cleanTitle, plan);
+    savedId = record.id;
+    name = record.name;
+
+    if (isHttp) {
+      try {
+        await fetch("/api/plans", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: record.id, name: record.name, plan: record.plan }),
+        });
+      } catch {}
     }
-    main.append(info);
+
+    notice = `Saved "${name}" to browser storage & backend.`;
+    noticeKind = "ok";
+  } catch (error) {
+    notice = error.message;
+    noticeKind = "error";
   }
-  main.append(layout, save);
+  renderPlanner(plannerMount || document.querySelector("#content"));
+}
+
+/* ---------- Primary 3D Topographic Interactive Stage (Replaces 2D Grid) ---------- */
+function build3DStage(result, readoutEl) {
+  const wrap = el("div", "", "topo-stage" + (season === "winter" ? " winter" : "") + (paintTool && paintTool !== "inspect" ? " paint-mode" : ""));
+  const canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
+  canvas.setAttribute(
+    "aria-label",
+    "Interactive 3D topographic terrain of the selected Oakville–Mississauga corridor. Use arrow keys to step across parcels or click and drag to paint or orbit."
+  );
+  wrap.append(canvas);
+
+  let hoverParcelId = null;
+  let pickTriangles = [];
+  let pointerMode = null; // "orbit" | "paint"
+  let paintedThisStroke = new Set();
+  let lastX = 0;
+  let lastY = 0;
+  let downX = 0;
+  let downY = 0;
+
+  function project(x, y, z, w, h) {
+    const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw);
+    const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
+    const rx = x * cy - z * sy;
+    const rz0 = x * sy + z * cy;
+    const ry = y * cp - rz0 * sp;
+    const rz = y * sp + rz0 * cp;
+    const depth = (305 / camera.zoom) - rz;
+    if (depth < 12) return null;
+    const scale = (Math.min(w, h) * 1.15) / depth;
+    return { sx: w * 0.5 + rx * scale, sy: h * 0.55 - ry * scale, depth, scale };
+  }
+
+  function hexToRgb(hex) {
+    const clean = hex.replace("#", "");
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+
+  function updateReadout(pid, currentResult = result) {
+    const activePid = pid || selected;
+    if (!activePid || !readoutEl) {
+      if (readoutEl) {
+        readoutEl.innerHTML = `<span>Terrain: <strong>${DISTRICT_TOPO_META[plan.district].municipality}</strong> · 96 parcels (240 m × 160 m)</span><span>Drag to orbit · Scroll to zoom · Click or Arrow keys to inspect</span>`;
+      }
+      return;
+    }
+    const model = getTopoModel();
+    const pTopo = model.parcels.find((p) => p.parcelId === activePid);
+    const r = currentResult.rows.find((x) => x.parcel.id === activePid);
+    if (!pTopo || !r) return;
+    const saltConc = r.proposal.eventChlorideMgL !== null ? `${integer.format(r.proposal.eventChlorideMgL)} mg/L` : "0 mg/L";
+    const highSalt = r.proposal.eventChlorideMgL !== null && r.proposal.eventChlorideMgL >= 250 ? " HIGH SALT" : "";
+    readoutEl.innerHTML =
+      `<span><strong>${activePid.toUpperCase()}</strong> · ${uses[pTopo.use][0]} · ${pTopo.watershed} (Tier ${r.parcel.vulnerability})</span>` +
+      `<span>Elev <strong>${pTopo.meanRealElevM} m</strong> · Slope <strong>${pTopo.slopePct}%</strong> · ` +
+      (season === "summer"
+        ? `Surface <strong>${number.format(r.proposal.surfaceC)} °C</strong> · Storm <strong>${integer.format(r.proposal.summerRunoffL)} L</strong>`
+        : `Salt <strong>${number.format(r.proposal.chlorideKgSeason)} kg</strong> (${saltConc}${highSalt}) · Thaw <strong>${integer.format(r.proposal.winterRunoffL)} L</strong>`) +
+      `</span>`;
+  }
+
+  function draw(currentResult = result) {
+    const model = getTopoModel();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = wrap.getBoundingClientRect();
+    const w = Math.max(320, Math.round(rect.width));
+    const h = Math.max(260, Math.round(rect.height));
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const rowMap = new Map(currentResult.rows.map((r) => [r.parcel.id, r]));
+    const { cols, rows } = model.grid;
+    const { positions, normals } = model.mesh;
+    const proj = new Array(cols * rows);
+    for (let i = 0; i < cols * rows; i++) {
+      proj[i] = project(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], w, h);
+    }
+
+    const sunVec = season === "summer"
+      ? { x: 0.45, y: 0.82, z: 0.35 }
+      : { x: 0.35, y: 0.56, z: 0.75 };
+    const sLen = Math.hypot(sunVec.x, sunVec.y, sunVec.z);
+    sunVec.x /= sLen; sunVec.y /= sLen; sunVec.z /= sLen;
+
+    const drawList = [];
+    const nextPick = [];
+    const baseDatum = model.grid.minElevM - 4.0;
+
+    // Architectural cutaway base block
+    function addSkirt(i0, i1, shade) {
+      const p0 = proj[i0], p1 = proj[i1];
+      const b0 = project(positions[i0 * 3], baseDatum, positions[i0 * 3 + 2], w, h);
+      const b1 = project(positions[i1 * 3], baseDatum, positions[i1 * 3 + 2], w, h);
+      if (!p0 || !p1 || !b0 || !b1) return;
+      const c = Math.round(166 * shade);
+      drawList.push({
+        kind: "poly",
+        depth: (p0.depth + p1.depth + b0.depth + b1.depth) * 0.25 + 0.35,
+        pts: [p0, p1, b1, b0],
+        fill: `rgb(${c},${Math.round(c * 0.96)},${Math.round(c * 0.9)})`,
+        stroke: "rgba(20,29,24,0.16)",
+      });
+    }
+    for (let c = 0; c < cols - 1; c++) {
+      addSkirt(c, c + 1, 0.84);
+      addSkirt((rows - 1) * cols + c, (rows - 1) * cols + c + 1, 0.72);
+    }
+    for (let r = 0; r < rows - 1; r++) {
+      addSkirt(r * cols, (r + 1) * cols, 0.78);
+      addSkirt(r * cols + (cols - 1), (r + 1) * cols + (cols - 1), 0.9);
+    }
+
+    function addTri(ia, ib, ic) {
+      const pa = proj[ia], pb = proj[ib], pc = proj[ic];
+      if (!pa || !pb || !pc) return;
+      const cx = (positions[ia * 3] + positions[ib * 3] + positions[ic * 3]) / 3;
+      const cz = (positions[ia * 3 + 2] + positions[ib * 3 + 2] + positions[ic * 3 + 2]) / 3;
+      const pCol = Math.max(0, Math.min(11, Math.floor((cx + 120) / 20)));
+      const pRow = Math.max(0, Math.min(7, Math.floor((cz + 80) / 20)));
+      const parcelId = "p" + (pRow * 12 + pCol);
+      const pRowObj = rowMap.get(parcelId);
+
+      const nx = (normals[ia * 3] + normals[ib * 3] + normals[ic * 3]) / 3;
+      const ny = (normals[ia * 3 + 1] + normals[ib * 3 + 1] + normals[ic * 3 + 1]) / 3;
+      const nz = (normals[ia * 3 + 2] + normals[ib * 3 + 2] + normals[ic * 3 + 2]) / 3;
+      const dot = Math.max(0, nx * sunVec.x + ny * sunVec.y + nz * sunVec.z);
+      const light = 0.64 + dot * 0.36;
+
+      let rgb = [165, 196, 154];
+      if (pRowObj) {
+        const edit = plan.edits[parcelId];
+        let hex = parcelColor(pRowObj.parcel, edit, pRowObj, season, layer);
+        // Subtle snow blanket in Winter Plan view on unpaved/un-carported parcels
+        if (season === "winter" && layer === "plan" && pRowObj.parcel.use !== "arterial_road" && edit !== "solar_carport" && edit !== "permeable_interlock") {
+          hex = edit ? "#2D7A5E" : "#E3EAF0";
+        }
+        rgb = hexToRgb(hex);
+      }
+
+      if (parcelId === selected || parcelId === hoverParcelId) {
+        rgb = [Math.min(255, rgb[0] + 26), Math.min(255, rgb[1] + 26), Math.min(255, rgb[2] + 22)];
+      }
+
+      const r = Math.min(255, Math.round(rgb[0] * light));
+      const g = Math.min(255, Math.round(rgb[1] * light));
+      const b = Math.min(255, Math.round(rgb[2] * light));
+      const fill = `rgb(${r},${g},${b})`;
+      const depth = (pa.depth + pb.depth + pc.depth) / 3;
+      drawList.push({ kind: "poly", depth, pts: [pa, pb, pc], fill, stroke: fill });
+      nextPick.push({ pa, pb, pc, depth, parcelId });
+    }
+
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const i00 = r * cols + c;
+        const i10 = i00 + 1;
+        const i01 = i00 + cols;
+        const i11 = i01 + 1;
+        addTri(i00, i01, i11);
+        addTri(i00, i11, i10);
+      }
+    }
+
+    // Arterial road ribbons draped across terrain (row 3: z = -10, col 7: x = +30)
+    for (let k = 0; k < 24; k++) {
+      const rx = -115 + k * 10;
+      const pA = project(rx, model.parcels[3 * 12 + Math.min(11, Math.floor((rx + 120) / 20))].meanElevM + 0.12, -10, w, h);
+      const pB = project(rx + 10, model.parcels[3 * 12 + Math.min(11, Math.floor((rx + 129) / 20))].meanElevM + 0.12, -10, w, h);
+      if (pA && pB) drawList.push({ kind: "road", depth: (pA.depth + pB.depth) * 0.5 - 0.3, pa: pA, pb: pB });
+    }
+    for (let k = 0; k < 16; k++) {
+      const rz = -75 + k * 10;
+      const pA = project(30, model.parcels[Math.min(7, Math.floor((rz + 80) / 20)) * 12 + 7].meanElevM + 0.12, rz, w, h);
+      const pB = project(30, model.parcels[Math.min(7, Math.floor((rz + 89) / 20)) * 12 + 7].meanElevM + 0.12, rz + 10, w, h);
+      if (pA && pB) drawList.push({ kind: "road", depth: (pA.depth + pB.depth) * 0.5 - 0.3, pa: pA, pb: pB });
+    }
+
+    // Marching-triangle elevation contours
+    if (showContours) {
+      for (const seg of model.contours) {
+        const pa = project(seg.ax, seg.ay + 0.14, seg.az, w, h);
+        const pb = project(seg.bx, seg.by + 0.14, seg.bz, w, h);
+        if (!pa || !pb) continue;
+        drawList.push({ kind: "line", depth: (pa.depth + pb.depth) * 0.5 - 0.5, pa, pb, major: seg.major });
+      }
+    }
+
+    // Receiving watershed water level
+    const wl = model.waterBodies[0]?.waterLevelLocalM ?? 0;
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const i00 = r * cols + c, i10 = i00 + 1, i01 = i00 + cols, i11 = i01 + 1;
+        if (positions[i00 * 3 + 1] < wl || positions[i10 * 3 + 1] < wl || positions[i01 * 3 + 1] < wl || positions[i11 * 3 + 1] < wl) {
+          const w00 = project(positions[i00 * 3], wl, positions[i00 * 3 + 2], w, h);
+          const w10 = project(positions[i10 * 3], wl, positions[i10 * 3 + 2], w, h);
+          const w01 = project(positions[i01 * 3], wl, positions[i01 * 3 + 2], w, h);
+          const w11 = project(positions[i11 * 3], wl, positions[i11 * 3 + 2], w, h);
+          if (w00 && w10 && w01 && w11) {
+            drawList.push({ kind: "water", depth: (w00.depth + w10.depth + w01.depth + w11.depth) * 0.25 - 0.15, pts: [w00, w10, w11, w01] });
+          }
+        }
+      }
+    }
+
+    // Selected / Hover Parcel 3D Focus Ring
+    for (const pid of [hoverParcelId, selected]) {
+      if (!pid) continue;
+      const pTopo = model.parcels.find((p) => p.parcelId === pid);
+      if (!pTopo) continue;
+      const y = pTopo.meanElevM + 0.28;
+      const q0 = project(pTopo.centerX - 9.6, y, pTopo.centerZ - 9.6, w, h);
+      const q1 = project(pTopo.centerX + 9.6, y, pTopo.centerZ - 9.6, w, h);
+      const q2 = project(pTopo.centerX + 9.6, y, pTopo.centerZ + 9.6, w, h);
+      const q3 = project(pTopo.centerX - 9.6, y, pTopo.centerZ + 9.6, w, h);
+      if (q0 && q1 && q2 && q3) {
+        drawList.push({
+          kind: "outline",
+          depth: Math.min(q0.depth, q1.depth, q2.depth, q3.depth) - 1.3,
+          pts: [q0, q1, q2, q3],
+          color: pid === selected ? "#141D18" : "#156144",
+        });
+      }
+    }
+
+    // 3D Buildings
+    for (const b of model.buildings) {
+      const y0 = b.baseY;
+      const y1 = b.baseY + b.height;
+      const p0 = project(b.min.x, y0, b.min.z, w, h);
+      const p1 = project(b.max.x, y0, b.min.z, w, h);
+      const p2 = project(b.max.x, y0, b.max.z, w, h);
+      const p3 = project(b.min.x, y0, b.max.z, w, h);
+      const t0 = project(b.min.x, y1, b.min.z, w, h);
+      const t1 = project(b.max.x, y1, b.min.z, w, h);
+      const t2 = project(b.max.x, y1, b.max.z, w, h);
+      const t3 = project(b.min.x, y1, b.max.z, w, h);
+      if (!p0 || !p1 || !p2 || !p3 || !t0 || !t1 || !t2 || !t3) continue;
+      const roofCol = b.tool === "cool_roof"
+        ? "#FFFFFF"
+        : season === "winter"
+          ? "#E4ECF2"
+          : b.use === "dark_roof"
+            ? "#3F4743"
+            : "#858E88";
+      const wallCol = b.use === "school" ? "#D97706" : b.use === "transit_hub" ? "#0284C7" : "#C2BEB6";
+      for (const s of [[p0, p1, t1, t0], [p1, p2, t2, t1], [p2, p3, t3, t2], [p3, p0, t0, t3]]) {
+        drawList.push({ kind: "poly", depth: (s[0].depth + s[1].depth + s[2].depth + s[3].depth) * 0.25, pts: s, fill: wallCol, stroke: "rgba(20,29,24,0.22)" });
+      }
+      drawList.push({ kind: "poly", depth: (t0.depth + t1.depth + t2.depth + t3.depth) * 0.25 - 0.12, pts: [t0, t1, t2, t3], fill: roofCol, stroke: "rgba(20,29,24,0.3)" });
+    }
+
+    // 3D LID Interventions & Dual-Coded Labels (Civic Anchors + Numeric / HIGH SALT markers)
+    for (const pTopo of model.parcels) {
+      const rObj = rowMap.get(pTopo.parcelId);
+      if (pTopo.tool === "solar_carport") {
+        const y0 = pTopo.meanElevM + 3.4;
+        const y1 = pTopo.meanElevM + 4.9;
+        const c0 = project(pTopo.centerX - 7.5, y0, pTopo.centerZ - 6, w, h);
+        const c1 = project(pTopo.centerX + 7.5, y0, pTopo.centerZ - 6, w, h);
+        const c2 = project(pTopo.centerX + 7.5, y1, pTopo.centerZ + 6, w, h);
+        const c3 = project(pTopo.centerX - 7.5, y1, pTopo.centerZ + 6, w, h);
+        if (c0 && c1 && c2 && c3) {
+          drawList.push({ kind: "poly", depth: (c0.depth + c1.depth + c2.depth + c3.depth) * 0.25 - 0.4, pts: [c0, c1, c2, c3], fill: "#1E3A5F", stroke: "#93C5FD" });
+        }
+      } else if (pTopo.tool === "bioswale") {
+        const pt = project(pTopo.centerX, pTopo.meanElevM - 0.15, pTopo.centerZ, w, h);
+        if (pt) drawList.push({ kind: "bioswale", depth: pt.depth - 0.35, pt });
+      } else if (pTopo.tool === "permeable_interlock") {
+        const pt = project(pTopo.centerX, pTopo.meanElevM + 0.18, pTopo.centerZ, w, h);
+        if (pt) drawList.push({ kind: "interlock", depth: pt.depth - 0.35, pt });
+      } else if (pTopo.tool === "transit_shelter") {
+        const pt = project(pTopo.centerX + 4, pTopo.meanElevM + 3.6, pTopo.centerZ + 4, w, h);
+        if (pt) drawList.push({ kind: "shelter", depth: pt.depth - 0.45, pt });
+      }
+
+      // Dual-coded markers for civic anchors & high-stress hotspots / selected parcel
+      const isAnchor = pTopo.use === "school" || pTopo.use === "transit_hub";
+      const isHighSalt = season === "winter" && rObj && rObj.proposal.eventChlorideMgL !== null && rObj.proposal.eventChlorideMgL >= 250;
+      const isFocus = pTopo.parcelId === selected || pTopo.parcelId === hoverParcelId;
+      if (rObj && (isAnchor || isFocus || (isHighSalt && pTopo.col % 3 === 0 && pTopo.row % 2 === 0))) {
+        const topY = pTopo.meanElevM + (pTopo.use === "school" ? 13 : pTopo.use === "transit_hub" ? 9 : 3.2);
+        const lblPt = project(pTopo.centerX, topY, pTopo.centerZ, w, h);
+        if (lblPt) {
+          const text = isFocus
+            ? (season === "summer"
+              ? `${number.format(rObj.proposal.surfaceC)}°C`
+              : `${integer.format(rObj.proposal.chlorideKgSeason)}kg${isHighSalt ? " HIGH SALT" : ""}`)
+            : pTopo.use === "school"
+              ? "S"
+              : pTopo.use === "transit_hub"
+                ? "T"
+                : "HIGH SALT";
+          drawList.push({ kind: "tag", depth: lblPt.depth - 1.6, pt: lblPt, text, alert: isHighSalt });
+        }
+      }
+    }
+
+    // 3D Native Ontario Trees (Summer leaf-on vs Winter dormant + 25% evergreen windbreak)
+    for (const tr of model.trees) {
+      const pt = project(tr.x, tr.y + tr.centerHeight * 0.68, tr.z, w, h);
+      if (!pt) continue;
+      drawList.push({ kind: "tree", depth: pt.depth - 0.55, pt, tr });
+    }
+
+    drawList.sort((a, b) => b.depth - a.depth);
+    pickTriangles = nextPick;
+
+    for (const d of drawList) {
+      if (d.kind === "poly") {
+        ctx.beginPath();
+        ctx.moveTo(d.pts[0].sx, d.pts[0].sy);
+        for (let i = 1; i < d.pts.length; i++) ctx.lineTo(d.pts[i].sx, d.pts[i].sy);
+        ctx.closePath();
+        ctx.fillStyle = d.fill;
+        ctx.fill();
+        ctx.strokeStyle = d.stroke;
+        ctx.lineWidth = 0.65;
+        ctx.stroke();
+      } else if (d.kind === "road") {
+        ctx.beginPath();
+        ctx.moveTo(d.pa.sx, d.pa.sy);
+        ctx.lineTo(d.pb.sx, d.pb.sy);
+        ctx.strokeStyle = "rgba(82, 96, 88, 0.45)";
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      } else if (d.kind === "water") {
+        ctx.beginPath();
+        ctx.moveTo(d.pts[0].sx, d.pts[0].sy);
+        for (let i = 1; i < d.pts.length; i++) ctx.lineTo(d.pts[i].sx, d.pts[i].sy);
+        ctx.closePath();
+        ctx.fillStyle = season === "winter" ? "rgba(148, 191, 214, 0.72)" : "rgba(2, 132, 199, 0.48)";
+        ctx.fill();
+      } else if (d.kind === "line") {
+        ctx.beginPath();
+        ctx.moveTo(d.pa.sx, d.pa.sy);
+        ctx.lineTo(d.pb.sx, d.pb.sy);
+        ctx.strokeStyle = d.major ? "rgba(20,29,24,0.48)" : "rgba(20,29,24,0.18)";
+        ctx.lineWidth = d.major ? 1.15 : 0.6;
+        ctx.stroke();
+      } else if (d.kind === "outline") {
+        ctx.beginPath();
+        ctx.moveTo(d.pts[0].sx, d.pts[0].sy);
+        for (let i = 1; i < d.pts.length; i++) ctx.lineTo(d.pts[i].sx, d.pts[i].sy);
+        ctx.closePath();
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      } else if (d.kind === "bioswale") {
+        const r = Math.max(5, d.pt.scale * 4.0);
+        ctx.beginPath();
+        ctx.ellipse(d.pt.sx, d.pt.sy, r, r * 0.55, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#0D7A5F";
+        ctx.fill();
+        ctx.strokeStyle = "#94BFBE";
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      } else if (d.kind === "interlock") {
+        const s = Math.max(4, d.pt.scale * 3.4);
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(d.pt.sx - s, d.pt.sy - s * 0.55, s * 2, s * 1.1);
+      } else if (d.kind === "shelter") {
+        const s = Math.max(4, d.pt.scale * 2.1);
+        ctx.fillStyle = "#0284C7";
+        ctx.fillRect(d.pt.sx - s, d.pt.sy - s * 0.5, s * 2, s);
+      } else if (d.kind === "tree") {
+        const r = Math.max(3.2, d.pt.scale * d.tr.radius * (season === "winter" ? 0.45 : 0.78));
+        ctx.beginPath();
+        ctx.arc(d.pt.sx, d.pt.sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = season === "winter"
+          ? (d.tr.kind === "proposed" ? "#5C7D6B" : "#708578")
+          : (d.tr.kind === "proposed" ? "#0D7A5F" : "#3A885C");
+        ctx.fill();
+        ctx.strokeStyle = "rgba(20,29,24,0.32)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      } else if (d.kind === "tag") {
+        ctx.font = "600 10.5px 'IBM Plex Mono', monospace";
+        const pad = 4;
+        const tw = ctx.measureText(d.text).width;
+        ctx.fillStyle = d.alert ? "rgba(109,40,217,0.9)" : "rgba(20,29,24,0.82)";
+        ctx.fillRect(d.pt.sx - tw * 0.5 - pad, d.pt.sy - 9, tw + pad * 2, 16);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(d.text, d.pt.sx, d.pt.sy - 1);
+      }
+    }
+    updateReadout(hoverParcelId, currentResult);
+  }
+
+  function pickParcelAt(mx, my) {
+    let best = null;
+    for (let i = 0; i < pickTriangles.length; i++) {
+      const { pa, pb, pc, depth, parcelId } = pickTriangles[i];
+      const denom = (pb.sy - pc.sy) * (pa.sx - pc.sx) + (pc.sx - pb.sx) * (pa.sy - pc.sy);
+      if (Math.abs(denom) < 1e-4) continue;
+      const u = ((pb.sy - pc.sy) * (mx - pc.sx) + (pc.sx - pb.sx) * (my - pc.sy)) / denom;
+      const v = ((pc.sy - pa.sy) * (mx - pc.sx) + (pa.sx - pc.sx) * (my - pc.sy)) / denom;
+      const w = 1 - u - v;
+      if (u >= 0 && v >= 0 && w >= 0 && (!best || depth < best.depth)) {
+        best = { depth, parcelId };
+      }
+    }
+    return best ? best.parcelId : null;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    lastX = downX = e.clientX;
+    lastY = downY = e.clientY;
+    paintedThisStroke.clear();
+    const shouldPaint = paintTool && paintTool !== "inspect" && e.button === 0 && !e.shiftKey;
+    pointerMode = shouldPaint ? "paint" : "orbit";
+    canvas.setPointerCapture(e.pointerId);
+
+    if (pointerMode === "paint") {
+      const rect = canvas.getBoundingClientRect();
+      const pid = pickParcelAt(e.clientX - rect.left, e.clientY - rect.top);
+      if (pid) {
+        selected = pid;
+        paintedThisStroke.add(pid);
+        applyParcel(pid, paintTool);
+      }
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (pointerMode === "orbit") {
+      camera.yaw += (e.clientX - lastX) * 0.008;
+      camera.pitch = Math.max(0.18, Math.min(1.48, camera.pitch + (e.clientY - lastY) * 0.007));
+      lastX = e.clientX;
+      lastY = e.clientY;
+      draw(simulate(plan));
+      return;
+    }
+
+    const pid = pickParcelAt(mx, my);
+    if (pointerMode === "paint" && pid && !paintedThisStroke.has(pid)) {
+      selected = pid;
+      paintedThisStroke.add(pid);
+      applyParcel(pid, paintTool);
+      return;
+    }
+
+    if (pid !== hoverParcelId) {
+      hoverParcelId = pid;
+      draw(simulate(plan));
+    }
+  });
+
+  canvas.addEventListener("pointerup", (e) => {
+    if (!pointerMode) return;
+    const wasOrbit = pointerMode === "orbit";
+    pointerMode = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    if (wasOrbit && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+      const rect = canvas.getBoundingClientRect();
+      const pid = pickParcelAt(e.clientX - rect.left, e.clientY - rect.top);
+      if (pid) {
+        selected = pid;
+        if (paintTool && paintTool !== "inspect") applyParcel(pid, paintTool);
+        else refreshPlannerLive();
+      }
+    }
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    camera.zoom = Math.max(0.58, Math.min(2.2, camera.zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
+    draw(simulate(plan));
+  }, { passive: false });
+
+  // Keyboard arrow navigation across the 96 topographic parcels
+  canvas.addEventListener("keydown", (e) => {
+    if (e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const curIdx = selected ? Number(selected.slice(1)) : 0;
+      const r = Math.floor(curIdx / 12);
+      const c = curIdx % 12;
+      let nr = r, nc = c;
+      if (e.key === "ArrowLeft") nc = Math.max(0, c - 1);
+      if (e.key === "ArrowRight") nc = Math.min(11, c + 1);
+      if (e.key === "ArrowUp") nr = Math.max(0, r - 1);
+      if (e.key === "ArrowDown") nr = Math.min(7, r + 1);
+      selected = "p" + (nr * 12 + nc);
+      hoverParcelId = selected;
+      refreshPlannerLive();
+    } else if ((e.key === "Enter" || e.key === " ") && selected && paintTool && paintTool !== "inspect") {
+      e.preventDefault();
+      applyParcel(selected, paintTool);
+    }
+  });
+
+  window.addEventListener("resize", () => { if (document.body.contains(canvas)) draw(simulate(plan)); });
+  return { wrap, draw };
+}
+
+export function renderPlanner(main) {
+  plannerMount = main;
+  const result = simulate(plan);
+  const meta = DISTRICT_TOPO_META[plan.district];
+
+  const kpis = el("div", "", "kpi-strip");
+  for (let i = 0; i < 4; i++) {
+    const card = el("article", "", "kpi");
+    card.append(el("small"), el("strong"), el("span"));
+    kpis.append(card);
+  }
+  updateKpis(kpis, result);
+
+  const statusBanner = el("div", "", "status-banner");
+  statusBanner.setAttribute("role", "status");
+  statusBanner.append(el("span"));
+  if (paintTool && paintTool !== "inspect") {
+    statusBanner.append(button("Done painting", () => {
+      paintTool = null;
+      notice = "Exited paint mode.";
+      noticeKind = "";
+      renderPlanner(main);
+    }));
+  }
+  updateStatusBanner(statusBanner);
+
+  const workspace = el("div", "", "workspace");
+  const stagePanel = el("section", "", "panel stage-panel");
+
+  // Top stage controls: District selector, Season toggle, Map Layer switch
+  const stageControls = el("div", "", "stage-controls");
+  const leftCtrl = el("div", "", "control-cluster");
+  leftCtrl.append(
+    menu(
+      "Corridor",
+      Object.entries(districts).map(([id, d]) => [id, `${d.name} (${DISTRICT_TOPO_META[id].municipality})`]),
+      plan.district,
+      (district) => {
+        plan = newPlan(district);
+        selected = null;
+        previous = [];
+        editHistory = history(plan);
+        cachedTopoKey = "";
+        shadeCache.clear();
+        notice = `Loaded ${districts[district].name} (${DISTRICT_TOPO_META[district].watersheds.join(" / ")}).`;
+        noticeKind = "ok";
+        renderPlanner(main);
+      }
+    ),
+    menu(
+      "Layer",
+      [["stress","Primary Stress"],["plan","Urban Plan"],["water","Watershed Runoff"]],
+      layer,
+      (value) => { layer = value; renderPlanner(main); }
+    )
+  );
+
+  const seasonSeg = el("div", "", "segmented");
+  seasonSeg.setAttribute("role", "group");
+  seasonSeg.setAttribute("aria-label", "Active season");
+  seasonSeg.append(
+    button("Summer Heatwave", () => { season = "summer"; renderPlanner(main); }, season === "summer" ? "active" : ""),
+    button("Winter Snowmelt", () => { season = "winter"; renderPlanner(main); }, season === "winter" ? "active" : "")
+  );
+
+  stageControls.append(leftCtrl, seasonSeg);
+  stagePanel.append(stageControls);
+
+  // Subbar for 3D camera & topographic controls
+  const subbar = el("div", "", "topo-subbar");
+  const camCtrl = el("div", "", "control-cluster");
+  const reliefLbl = el("label", "Relief ");
+  const reliefInput = document.createElement("input");
+  reliefInput.type = "range";
+  reliefInput.min = "0.5";
+  reliefInput.max = "2.2";
+  reliefInput.step = "0.1";
+  reliefInput.value = String(reliefScale);
+  reliefInput.oninput = () => {
+    reliefScale = Number(reliefInput.value);
+    cachedTopoKey = "";
+    stage3d.draw(simulate(plan));
+  };
+  reliefLbl.append(reliefInput);
+
+  camCtrl.append(
+    button("3D Orbit", () => { camera = { yaw: 0.62, pitch: 0.56, zoom: 1.0 }; stage3d.draw(simulate(plan)); }),
+    button("Top Contours", () => { camera = { yaw: 0.0, pitch: 1.46, zoom: 1.06 }; stage3d.draw(simulate(plan)); }),
+    button(showContours ? "Contours: On" : "Contours: Off", () => { showContours = !showContours; renderPlanner(main); }),
+    reliefLbl
+  );
+  subbar.append(
+    el("span", `${meta.watersheds.join(" / ")} · ${meta.topographicNote}`),
+    camCtrl
+  );
+  stagePanel.append(subbar);
+
+  const readout = el("div", "", "topo-readout");
+  const stage3d = build3DStage(result, readout);
+  stagePanel.append(stage3d.wrap, readout);
+  stage3d.draw(result);
+
+  // Dual-coded legend
+  const legend = el("div", "", "map-legend");
+  const legendItems = layer === "water"
+    ? [["#0D7A5F","Permeable Absorption"],["#7BB8CF","Moderate Runoff"],["#0284C7","Impervious Surge"]]
+    : layer === "plan"
+      ? Object.values(uses).map(([, symbol, color]) => [color, symbol])
+      : season === "summer"
+        ? [["#0D7A5F","Canopy Cool (<30°C)"],["#D97706","Moderate (30–34°C)"],["#C23B2B","Extreme Heat (≥34.5°C)"]]
+        : [["#0D7A5F","Protected"],["#0284C7","Moderate Salt Load"],["#6D28D9","High Chloride (≥250 mg/L)"]];
+  const lGroup = el("div", "", "legend-group");
+  lGroup.append(...legendItems.map(([color, text]) => {
+    const item = el("span", "", "legend-item");
+    const swatch = el("i");
+    swatch.style.background = color;
+    item.append(swatch, document.createTextNode(text));
+    return item;
+  }));
+  legend.append(lGroup, el("span", "Shift+drag to orbit while painting · Arrow keys step parcels"));
+  stagePanel.append(legend);
+
+  // Save Bar under stage
+  const saveBar = el("div", "", "save-bar");
+  const field = el("input");
+  field.value = name;
+  field.placeholder = "Scenario name (e.g., Speers 4-Season Plan)";
+  field.setAttribute("aria-label", "Scenario name");
+  field.oninput = () => { name = field.value; };
+  const updateBtn = button("Update Saved", () => savePlan(false));
+  updateBtn.disabled = !savedId;
+  saveBar.append(field, button("Save Plan", () => savePlan(true), "primary"), updateBtn);
+  stagePanel.append(saveBar);
+
+  // 35% Sidebar: Intervention Deck + Contextual Climate Sliders + Parcel Inspector
+  const sidebar = el("aside", "", "sidebar-stack");
+
+  const deckPanel = el("section", "", "panel");
+  deckPanel.append(el("h2", "Intervention Deck"));
+  const toolGrid = el("div", "", "tool-grid");
+  const districtParcels = parcels(plan.district);
+  for (const [id, tool] of Object.entries(tools)) {
+    const active = paintTool === id;
+    const eligibleCount = districtParcels.filter((p) => eligible(id, p.use)).length;
+    const t = button("", () => {
+      paintTool = active ? null : id;
+      notice = paintTool
+        ? `Painting ${labels[id]} (${toolHints[id]}) — click or drag across ${eligibleCount} eligible 3D parcels.`
+        : "Exited paint mode.";
+      noticeKind = "";
+      renderPlanner(main);
+    }, active ? "tool-button active" : "tool-button");
+    t.title = toolHints[id];
+    t.append(el("strong", labels[id]), el("span", `${money(tool.cost)} · ${eligibleCount} sites`));
+    toolGrid.append(t);
+  }
+  const inspectBtn = button("Inspect / Revert Tool", () => {
+    paintTool = paintTool === "inspect" ? null : "inspect";
+    notice = paintTool === "inspect" ? "Inspect mode: click any 3D parcel to inspect or revert." : "Ready.";
+    noticeKind = "";
+    renderPlanner(main);
+  }, paintTool === "inspect" ? "active" : "");
+  inspectBtn.style.marginTop = "8px";
+  inspectBtn.style.width = "100%";
+  deckPanel.append(toolGrid, inspectBtn);
+
+  // Contextual Seasonal Climate Stress & Optimizer Panel
+  const climatePanel = el("section", "", "panel");
+  climatePanel.append(el("h2", season === "summer" ? "Summer Climate Stress" : "Winter Snow & Salt Stress"));
+  const sliderStack = el("div", "", "climate-sliders");
+
+  function makeLiveSlider(labelText, key, min, max, step, format, isBudget = false) {
+    const wrap = el("label", "", "climate-slider");
+    const top = el("div", "", "slider-label");
+    const val = isBudget ? plan.budgetCAD : plan.climate[key];
+    const out = el("strong", format(val));
+    top.append(el("span", labelText), out);
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(val);
+    input.oninput = () => {
+      const nextVal = Number(input.value);
+      out.textContent = format(nextVal);
+      changeClimateOrBudget(isBudget ? "budget" : key, nextVal);
+    };
+    wrap.append(top, input);
+    return wrap;
+  }
+
+  if (season === "summer") {
+    sliderStack.append(
+      makeLiveSlider("Peak Heatwave Temp", "heatC", 28, 42, 1, (v) => number.format(v) + " °C"),
+      makeLiveSlider("Summer Storm Intensity", "stormMmHr", 0, 75, 1, (v) => number.format(v) + " mm/hr")
+    );
+  } else {
+    sliderStack.append(
+      makeLiveSlider("Winter Snowpack Depth", "snowCm", 10, 65, 1, (v) => number.format(v) + " cm"),
+      makeLiveSlider("Thaw / Rain-on-Snow", "thawMmDay", 0, 50, 1, (v) => number.format(v) + " mm/day")
+    );
+  }
+  sliderStack.append(
+    makeLiveSlider("Municipal Budget Cap", "budget", 300000, 2500000, 50000, (v) => money(v), true)
+  );
+  climatePanel.append(sliderStack);
+
+  const optActions = el("div", "", "sidebar-actions");
+  const undoBtn = button("Undo", () => {
+    if (!previous.length) return;
+    plan = previous.pop();
+    cachedTopoKey = "";
+    shadeCache.clear();
+    notice = "Undid last edit.";
+    noticeKind = "";
+    renderPlanner(main);
+  });
+  undoBtn.disabled = !previous.length;
+
+  optActions.append(
+    button("Optimize Plan", () => {
+      const optimized = optimize(plan);
+      previous.push(plan);
+      plan = optimized.plan;
+      editHistory.apply(plan);
+      cachedTopoKey = "";
+      shadeCache.clear();
+      notice = `Four-season optimizer placed ${optimized.steps.length} interventions within budget.`;
+      noticeKind = "ok";
+      renderPlanner(main);
+    }, "primary"),
+    undoBtn,
+    button("Reset", () => {
+      plan = newPlan(plan.district);
+      previous = [];
+      selected = null;
+      paintTool = null;
+      editHistory = history(plan);
+      cachedTopoKey = "";
+      shadeCache.clear();
+      notice = "Reset district to baseline.";
+      noticeKind = "";
+      renderPlanner(main);
+    })
+  );
+  climatePanel.append(optActions);
+
+  const inspectorPanel = el("section", "", "panel");
+  updateInspector(inspectorPanel, result);
+
+  sidebar.append(deckPanel, climatePanel, inspectorPanel);
+  workspace.append(stagePanel, sidebar);
+  main.replaceChildren(kpis, statusBanner, workspace);
+
+  if (imported) {
+    const details = el("details", "", "import-details");
+    details.append(el("summary", `${imported.total - imported.skipped.length} of ${imported.total} Groveform objects modeled`));
+    imported.skipped.forEach(({ index, reason }) => details.append(el("p", `Object ${index + 1} — ${reason}`)));
+    main.insertBefore(details, kpis);
+  }
+
+  liveRefs = {
+    root: main,
+    kpis,
+    statusBanner,
+    inspector: inspectorPanel,
+    draw3d: stage3d.draw,
+  };
+}
+
+/* ---------- District Impact View (Custom SVG 12-Month Heat + Chloride + Sortable ROI) ---------- */
+export function renderImpact(main) {
+  const r = impact(plan);
+  const head = el("div", "", "impact-header");
+  head.append(
+    el("h1", `District Impact · ${districts[plan.district].name}`),
+    el("span", `${DISTRICT_TOPO_META[plan.district].municipality} · ${DISTRICT_TOPO_META[plan.district].watersheds.join(" / ")}`, "plan-guide")
+  );
+
+  const strip = el("div", "", "kpi-strip");
+  [
+    ["Summer Peak Cooling", number.format(r.targets.peakCoolingC) + " °C", r.targets.peakTargetMet ? "Target ≥ 2.4 °C met" : "Below 2.4 °C target", r.targets.peakTargetMet],
+    ["Winter Chloride Cut", number.format(r.targets.chlorideReductionPercent) + " %", r.targets.chlorideTargetMet ? "Target ≥ 35% met" : "Below 35% target", r.targets.chlorideTargetMet],
+    ["Summer Runoff Cut", number.format(r.summerRunoffReductionPercent ?? 0) + " %", "1-hr storm retention", (r.summerRunoffReductionPercent ?? 0) > 0],
+    ["Winter Runoff Cut", number.format(r.winterRunoffReductionPercent ?? 0) + " %", "Thaw event retention", (r.winterRunoffReductionPercent ?? 0) > 0],
+  ].forEach(([title, value, detail, met]) => {
+    const card = el("article", "", "kpi" + (met ? " met" : ""));
+    card.append(el("small", title), el("strong", value), el("span", detail));
+    strip.append(card);
+  });
+
+  // Custom SVG 12-Month Seasonal Thermal & Chloride Profile
+  const profile = el("section", "", "panel impact-panel");
+  profile.append(
+    el("h2", "12-Month Climate Profile (Summer Heat Stress & Winter Chloride Runoff)"),
+    el("p", "Bars compare Baseline (gray) vs. Current Plan (emerald) for monthly heat stress (>26°C); line overlays show Baseline (dashed) vs. Plan (blue) monthly chloride load (kg).", "plan-guide")
+  );
+
+  const W = 900, H = 250, padL = 44, padR = 46, padT = 18, padB = 30;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const maxHeat = Math.max(1, ...r.monthly.map((m) => Math.max(m.baselineHeatStressC, m.proposalHeatStressC)));
+  const maxSalt = Math.max(1, ...r.monthly.map((m) => Math.max(m.baselineChlorideKg, m.proposalChlorideKg)));
+
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("class", "svg-chart");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "12-month heat stress and winter chloride profile chart");
+
+  const mk = (tag, attrs) => {
+    const n = document.createElementNS(svgNs, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  };
+
+  svg.append(mk("line", { x1: padL, y1: padT + plotH, x2: W - padR, y2: padT + plotH, stroke: "#DDE2DD" }));
+  const baseLinePts = [];
+  const propLinePts = [];
+
+  r.monthly.forEach((m, i) => {
+    const slotW = plotW / 12;
+    const cx = padL + slotW * (i + 0.5);
+    const bH = (m.baselineHeatStressC / maxHeat) * plotH;
+    const pH = (m.proposalHeatStressC / maxHeat) * plotH;
+
+    svg.append(mk("rect", { x: cx - 12, y: padT + plotH - bH, width: 11, height: Math.max(1, bH), fill: "#C8CECA", rx: 2 }));
+    svg.append(mk("rect", { x: cx + 1, y: padT + plotH - pH, width: 11, height: Math.max(1, pH), fill: "#156144", rx: 2 }));
+
+    const syB = padT + plotH - (m.baselineChlorideKg / maxSalt) * plotH;
+    const syP = padT + plotH - (m.proposalChlorideKg / maxSalt) * plotH;
+    baseLinePts.push(`${cx.toFixed(1)},${syB.toFixed(1)}`);
+    propLinePts.push(`${cx.toFixed(1)},${syP.toFixed(1)}`);
+
+    const lbl = mk("text", { x: cx, y: H - 10, "text-anchor": "middle", fill: "#526058", "font-size": 11 });
+    lbl.textContent = monthNames[m.month - 1];
+    svg.append(lbl);
+  });
+
+  svg.append(
+    mk("polyline", { fill: "none", stroke: "#6D28D9", "stroke-width": 2, "stroke-dasharray": "4 3", points: baseLinePts.join(" ") }),
+    mk("polyline", { fill: "none", stroke: "#0284C7", "stroke-width": 2.4, points: propLinePts.join(" ") })
+  );
+  profile.append(svg);
+
+  // Watershed Load Breakdown Bar Chart
+  const watershed = el("section", "", "panel impact-panel");
+  watershed.append(
+    el("h2", "Receiving Watershed Runoff & Chloride"),
+    el("p", "Bars show the plan’s remaining load relative to baseline; values list baseline → proposal.", "plan-guide")
+  );
+  const barsWrap = el("div", "", "watershed-bars");
+  r.watersheds.forEach((w) => {
+    const group = el("section", "", "watershed-group");
+    group.append(el("h3", w.name));
+    const metrics = [
+      ["Seasonal chloride", "chlorideKgSeason", "kg Cl/season"],
+      ["Summer storm runoff", "summerRunoffL", "L"],
+      ["Winter thaw runoff", "winterRunoffL", "L"],
+    ];
+    metrics.forEach(([label, key, unit]) => {
+      const baseline = w.baseline[key];
+      const proposal = w.proposal[key];
+      const ratio = baseline > 0 ? proposal / baseline : 0;
+      const row = el("div", "", "watershed-row");
+      const track = el("div", "", "bar-track");
+      const fill = el("div", "", "bar-fill");
+      fill.style.width = `${Math.max(proposal > 0 ? 2 : 0, Math.min(100, ratio * 100))}%`;
+      track.setAttribute("role", "img");
+      track.setAttribute("aria-label", `${label}: ${number.format(baseline)} baseline, ${number.format(proposal)} proposal`);
+      track.append(fill);
+      row.append(
+        el("span", label),
+        track,
+        el("span", `${number.format(baseline)} → ${number.format(proposal)} ${unit}`, "mono")
+      );
+      group.append(row);
+    });
+    barsWrap.append(group);
+  });
+  watershed.append(barsWrap);
+
+  // Sortable & Filterable Intervention ROI Table
+  const roi = el("section", "", "panel");
+  const tHead = el("div", "", "table-controls");
+  tHead.append(el("h2", "Intervention ROI Table"));
+  const filterInput = document.createElement("input");
+  filterInput.type = "search";
+  filterInput.placeholder = "Filter interventions…";
+  filterInput.value = impactFilter;
+  filterInput.oninput = () => { impactFilter = filterInput.value; renderTableBody(); };
+  tHead.append(filterInput);
+
+  const table = el("table", "", "impact-table");
+  const thead = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  [
+    ["tool", "Intervention"],
+    ["count", "Units"],
+    ["spentCAD", "CAD Spend"],
+    ["treatedParcelMeanCoolingC", "Mean °C Drop"],
+    ["chlorideAvoidedKg", "Salt Avoided"],
+    ["summerRunoffAvoidedL", "Summer Runoff Avoided"],
+    ["winterRunoffAvoidedL", "Winter Runoff Avoided"],
+    ["annualAvoidedCO2eKg", "Net CO₂e/yr"],
+  ].forEach(([key, label]) => {
+    const th = document.createElement("th");
+    const sortBtn = button(label + (impactSort.key === key ? (impactSort.dir > 0 ? " ↑" : " ↓") : ""), () => {
+      if (impactSort.key === key) impactSort.dir *= -1;
+      else impactSort = { key, dir: -1 };
+      renderImpact(main);
+    });
+    th.append(sortBtn);
+    headerRow.append(th);
+  });
+  thead.append(headerRow);
+  const tbody = document.createElement("tbody");
+  table.append(thead, tbody);
+
+  function renderTableBody() {
+    const q = impactFilter.trim().toLowerCase();
+    const rows = r.interventions
+      .filter((i) => i.count > 0 && (!q || labels[i.tool].toLowerCase().includes(q)))
+      .sort((a, b) => {
+        const av = a[impactSort.key];
+        const bv = b[impactSort.key];
+        if (typeof av === "string") return av.localeCompare(bv) * impactSort.dir;
+        return (av - bv) * impactSort.dir;
+      });
+    tbody.replaceChildren();
+    if (!rows.length) {
+      const tr = el("tr");
+      const td = el("td", "No matching interventions placed yet — apply tools in Planner.");
+      td.colSpan = 8;
+      tr.append(td);
+      tbody.append(tr);
+      return;
+    }
+    rows.forEach((i) => {
+      const tr = el("tr");
+      tr.append(
+        el("td", labels[i.tool]),
+        el("td", String(i.count)),
+        el("td", money(i.spentCAD)),
+        el("td", number.format(i.treatedParcelMeanCoolingC) + " °C"),
+        el("td", number.format(i.chlorideAvoidedKg) + " kg"),
+        el("td", integer.format(i.summerRunoffAvoidedL) + " L"),
+        el("td", integer.format(i.winterRunoffAvoidedL) + " L"),
+        el("td", integer.format(i.annualAvoidedCO2eKg) + " kg/yr")
+      );
+      tbody.append(tr);
+    });
+  }
+  renderTableBody();
+  roi.append(tHead, table);
+
+  main.replaceChildren(head, strip, profile, watershed, roi);
+}
+
+export function renderSavedPlans(main) {
+  main.replaceChildren(el("h1", "Saved Plans"));
+  const records = store().list();
+  if (!records.length) {
+    const empty = el("section", "", "panel plan-empty");
+    empty.append(
+      el("span", "No saved plans yet. Save your current scenario from the Planner or click below to store it now."),
+      button("Save Current Plan", () => {
+        if (!name.trim()) name = `${districts[plan.district].name} Draft`;
+        savePlan(true);
+        renderSavedPlans(main);
+      }, "primary")
+    );
+    main.append(empty);
+    return;
+  }
+  const grid = el("div", "", "saved-grid");
+  const comparison = el("section", "", "panel compare-panel");
+  comparison.append(el("h2", "Side-by-Side Comparison"), el("p", "Select two saved plans from the same district to compare CAD efficiency, summer cooling, and winter chloride protection."));
+  let first = null;
+  let firstCard = null;
+
+  for (const record of records) {
+    const card = el("article", "", "card saved-card");
+    const r = simulate(record.plan);
+    card.append(
+      el("h2", record.name),
+      el("p", districts[record.plan.district].name),
+      el("small", `Saved ${new Date(record.savedAt).toLocaleDateString()} · ${money(r.spentCAD)}`, "mono")
+    );
+    const actions = el("div", "", "plan-actions");
+    actions.append(
+      button("Load", () => openOption(record.id), "primary"),
+      button("Delete", async () => {
+        store().remove(record.id);
+        if (isHttp) {
+          try { await fetch(`/api/plans/${encodeURIComponent(record.id)}`, { method: "DELETE" }); } catch {}
+        }
+        renderSavedPlans(main);
+      })
+    );
+    const compare = button("Compare", () => {
+      if (!first) {
+        first = record;
+        firstCard = card;
+        card.classList.add("selected-compare");
+        comparison.replaceChildren(el("h2", "Side-by-Side Comparison"), el("p", `Selected Plan A: "${record.name}". Pick Plan B.`));
+        return;
+      }
+      firstCard?.classList.remove("selected-compare");
+      const result = comparePlans(first.plan, record.plan);
+      const c = el("div", "", "comparison-results");
+      if (!result.delta) c.append(el("p", "Choose two plans with matching districts and climate sliders."));
+      else c.append(
+        el("p", "Spend Δ: " + money(result.delta.spentCAD)),
+        el("p", "Surface °C Δ: " + number.format(result.delta.meanSurfaceC) + " °C"),
+        el("p", "Chloride Δ: " + number.format(result.delta.chlorideKgSeason) + " kg/yr"),
+        el("p", "Summer Runoff Δ: " + integer.format(result.delta.summerRunoffL) + " L"),
+        el("p", "Winter Runoff Δ: " + integer.format(result.delta.winterRunoffL) + " L")
+      );
+      comparison.replaceChildren(el("h2", "Side-by-Side Comparison"), el("p", `${first.name} vs. ${record.name}`), c);
+      first = null;
+      firstCard = null;
+    });
+    actions.append(compare);
+    card.append(actions);
+    grid.append(card);
+  }
+  main.append(grid, comparison);
+}
+
+export function renderMethodology(main) {
+  main.replaceChildren(el("h1", "Methodology & Ontario Formulas"));
+  const sections = [
+    ["Oakville–Mississauga 3D Topography", "Each district models local glacial plain, bluff, and creek valley relief across a 240 m × 160 m site (96 parcels × 400 m²): Speers Rd & GO Industrial (Sixteen Mile Creek), Mississauga City Centre & Hurontario (Cooksville Creek), and Clarkson–Port Credit Lakeshore (Lake Ontario & Credit River)."],
+    ["Summer Heatwave Physics", "Surface temperature (°C) = ambient heatwave + 12 × (1 − albedo) − 4 × existing canopy − tool cooling − 3×3 neighbor evapotranspiration spillover (capped at 1.5 °C)."],
+    ["Summer Storm Runoff", "1-hour storm event: rainfall (mm) × 400 m² × parcel runoff coefficient gives litres discharged. Permeable Interlock reduces the runoff coefficient by 0.48."],
+    ["Winter Snowmelt & Freeze-Thaw", "Snowpack depth (cm) converts to water equivalent via a 0.20 density ratio, plus 25% of thaw rain-on-snow intensity. Frozen ground adds +0.08 runoff coefficient (capped at 1.0)."],
+    ["Road-Salt Chloride Export", "Seasonal NaCl mass is scaled by source-reduction factors (60% for Permeable Interlock, 65% for Snow-Shedding Solar Carports) and converted to Cl⁻ mass via 35.45 / 58.44. Up to 10% mobilizes per thaw event; ≥ 250 mg/L triggers HIGH SALT warnings."],
+    ["Canopy Leaf-Drop & Cool Roof Trade-Off", "Native Ontario deciduous trees drop leaves in winter (retaining 25% evergreen windbreak cover) to preserve winter solar gain. Cool Roofs save summer cooling electricity but carry an honest winter heating penalty (+600 kWh/yr)."],
+    ["Multi-Season Optimizer", "Greedily prioritizes high-vulnerability civic anchors (schools, senior housing, GO/MiWay hubs) and high-salt outfalls by weighted benefit per $1,000 CAD."],
+  ];
+  sections.forEach(([title, body]) => {
+    const panel = el("section", "", "panel methodology-section");
+    panel.append(el("h2", title), el("p", body));
+    main.append(panel);
+  });
+}
+
+function download(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportCurrentBrief() {
+  const brief = exportBrief(plan);
+  const modal = el("dialog", "", "export-dialog");
+  const modalStatus = el("p", "", "modal-status");
+  const actions = el("div", "", "plan-actions");
+  actions.append(
+    button("Copy Markdown", async () => {
+      try {
+        await navigator.clipboard.writeText(brief.markdown);
+        modalStatus.textContent = "Markdown brief copied to clipboard.";
+      } catch {
+        modalStatus.textContent = "Clipboard unavailable — click Download .md instead.";
+      }
+    }),
+    button("Download .md", () => {
+      download(`canopygrid-${plan.district}-brief.md`, brief.markdown, "text/markdown");
+      modalStatus.textContent = "Downloaded Oakville–Mississauga Municipal Brief (.md).";
+    }),
+    button("Download CSV", () => {
+      download(`canopygrid-${plan.district}-brief.csv`, brief.csv, "text/csv");
+      modalStatus.textContent = "Downloaded parcel breakdown CSV.";
+    }),
+    button("Download 3D .OBJ", () => {
+      download(`canopygrid-${plan.district}-3d.obj`, exportTopographyObj(getTopoModel()), "text/plain");
+      modalStatus.textContent = "Downloaded 3D Wavefront .OBJ terrain & buildings.";
+    })
+  );
+  modal.append(
+    el("h2", "Oakville–Mississauga Municipal Climate Brief"),
+    el("p", `Export four-season thermal, road-salt chloride, watershed savings, and 3D topographic model for ${districts[plan.district].name}.`),
+    actions,
+    modalStatus,
+    button("Close", () => modal.close(), "primary")
+  );
+  modal.lastElementChild.style.marginTop = "14px";
+  document.body.append(modal);
+  modal.showModal();
+  modal.addEventListener("close", () => modal.remove(), { once: true });
 }

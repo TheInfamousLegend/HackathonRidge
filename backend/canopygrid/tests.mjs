@@ -66,6 +66,16 @@ for (const district of Object.keys(districts)) {
       data.interventions.reduce((n, t) => n + t.spentCAD, 0),
       r.spentCAD,
     );
+    assert.ok(
+      data.interventions.every((t) => {
+        const treated = data.rows.filter((row) => optimized.plan.edits[row.parcel.id] === t.tool);
+        const expected = treated.reduce(
+          (sum, row) => sum + row.baseline.winterRunoffL - row.proposal.winterRunoffL,
+          0,
+        );
+        return Math.abs(t.winterRunoffAvoidedL - expected) < 1e-8;
+      }),
+    );
   });
 }
 test("climate bounds and zero-flow concentration", () => {

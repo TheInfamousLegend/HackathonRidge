@@ -1,0 +1,14 @@
+{
+  "name": "canopygrid-oakville-mississauga",
+  "version": "1.0.0",
+  "description": "CanopyGrid four-season urban resilience planner with 3D Oakville-Mississauga topography",
+  "type": "module",
+  "scripts": {
+    "build": "node backend/canopygrid/build.mjs",
+    "start": "node backend/server.mjs",
+    "test": "node backend/canopygrid/tests.mjs && node --test backend/canopygrid/topo-tests.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

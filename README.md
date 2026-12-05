@@ -1,6 +1,6 @@
 ## Run the planner
 
-From the repository root, run `python3 -m http.server 3000` and open `http://localhost:3000`. In Codespaces, open the forwarded port 3000. Choose **Open Speers Road demo**, select a parking lot marked **P**, and apply **Permeable paving**. Switch seasons to inspect the same parcel. Options saved in **Your files** are stored in this browser.
+Run `npm start` with Node.js 20+ and open `http://localhost:3000` for the planner and API-backed 3D terrain viewer. Use **3D terrain** in the top navigation or open `/viewer`. In Codespaces, open the forwarded port 3000. The planner also runs as a static site with `python -m http.server 3000`; the standalone terrain viewer requires the Node API server.
 
 <div align="center">
 
