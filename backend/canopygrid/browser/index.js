@@ -3,3 +3,5 @@ export * from "./engine.js";
 export * from "./plans.js";
 export * from "./groveform.js";
 export * from "./topography.js";
+export * from "./share.js";
+export * from "./feasibility.js";

@@ -13,6 +13,12 @@ import {
   history,
   importGroveFile,
   districts,
+  targets,
+  stressGrid,
+  encodePlan,
+  decodePlan,
+  targetGap,
+  minBudgetForTargets,
 } from "./index.ts";
 
 test("Speers interlock, accounting, undo and reset", () => {
@@ -147,6 +153,7 @@ test("save, load, compare and export derive identical results", () => {
   assert.equal(comparePlans(newPlan("lakeshore"), b).comparable, false);
   const brief = exportBrief(saves.load(saved.id).plan);
   assert.match(brief.markdown, /permeable_interlock/);
+  assert.match(brief.markdown, /SDG alignment: 6 · 11 · 13 · 15/);
   assert.equal(brief.csv.split("\r\n").length, 97);
   saves.remove(saved.id);
   assert.deepEqual(saves.list(), []);
@@ -164,4 +171,64 @@ test('canopy cools adjacent parcels but cannot wrap around the grid edge', () =>
   assert.ok(r.rows[61].proposal.surfaceC < r.rows[61].baseline.surfaceC);
   assert.equal(r.rows[59].proposal.surfaceC, r.rows[59].baseline.surfaceC);
   assert.ok(r.rows[60].proposal.winterFoliageM2 < r.rows[60].proposal.canopyM2);
+});
+
+test("smart salting treats arterial roads and reduces only chloride", () => {
+  const base = newPlan();
+  const road = paint(base, "p7", "smart_salting");
+  const result = simulate(road);
+  assert.ok(result.rows[7].proposal.chlorideKgSeason < result.rows[7].baseline.chlorideKgSeason);
+  assert.equal(result.rows[7].proposal.surfaceC, result.rows[7].baseline.surfaceC);
+  assert.throws(() => paint(base, "p1", "smart_salting"));
+});
+
+test("default Speers optimization meets calibrated demo targets", () => {
+  const result = optimize(newPlan("speers")).result;
+  assert.equal(targets.peakCoolingC, 0.5);
+  assert.equal(targets.chlorideReductionPercent, 20);
+  assert.equal(result.targets.peakTargetMet, true);
+  assert.equal(result.targets.chlorideTargetMet, true);
+  assert.equal(targetGap(optimize(newPlan("speers")).plan).met, true);
+});
+
+test("minimum target budget is feasible for another district", () => {
+  assert.equal(minBudgetForTargets(newPlan("hurontario")).feasible, true);
+  assert.equal(minBudgetForTargets(newPlan("hurontario"), 2200000).feasible, true);
+  assert.throws(() => minBudgetForTargets(newPlan(), 0), /positive whole number/);
+});
+
+test("share links round-trip and reject malformed or altered plans", () => {
+  const plan = paint(newPlan("lakeshore"), "p7", "smart_salting");
+  const encoded = encodePlan(plan);
+  assert.deepEqual(decodePlan(encoded), plan);
+  assert.throws(() => decodePlan(encoded.replace("lakeshore", "unknown")));
+  assert.throws(() => decodePlan(encoded + "~extra"));
+  assert.throws(() => decodePlan(encoded.replace(/p7:[a-z]/, "p7:z")));
+});
+
+test("stress grid follows heat, storm, and thaw inputs and leaves zero-flow concentration undefined", () => {
+  const plan = newPlan();
+  const grid = stressGrid(plan);
+  const noFlow = grid.cells.find((cell) => cell.thawMmDay === 0);
+  assert.ok(noFlow);
+  assert.equal(noFlow.eventChlorideMgL, null);
+  assert.equal(noFlow.winterRunoffL, 0);
+  const cool = grid.cells.find((cell) => cell.heatC === 28 && cell.thawMmDay === 20);
+  const hot = grid.cells.find((cell) => cell.heatC === 42 && cell.thawMmDay === 20);
+  assert.ok(cool && hot);
+  assert.ok(hot.meanSurfaceC > cool.meanSurfaceC);
+  const noStorm = stressGrid({
+    ...plan,
+    climate: { ...plan.climate, stormMmHr: 0 },
+  });
+  const heavyStorm = stressGrid({
+    ...plan,
+    climate: { ...plan.climate, stormMmHr: 75 },
+  });
+  assert.ok(
+    heavyStorm.cells[0].summerRunoffL > noStorm.cells[0].summerRunoffL,
+  );
+  const highThaw = grid.cells.find((cell) => cell.heatC === 38 && cell.thawMmDay === 50);
+  const mildThaw = grid.cells.find((cell) => cell.heatC === 38 && cell.thawMmDay === 20);
+  assert.ok(highThaw && mildThaw && highThaw.winterRunoffL > mildThaw.winterRunoffL);
 });

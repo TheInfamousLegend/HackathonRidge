@@ -145,7 +145,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .app-header nav a:hover { color: var(--foreground); }
 .app-header nav a[aria-current="page"] { border-color: rgba(255, 255, 255, .88); background: rgba(255, 255, 255, .78); box-shadow: 0 3px 9px rgba(39, 61, 49, .08), inset 0 1px 0 #fff; color: var(--primary); }
-.header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; }
 .model-status { display: inline-flex; align-items: center; gap: 7px; margin-right: 3px; color: var(--muted-foreground); font-size: 11px; font-weight: 650; letter-spacing: .055em; text-transform: uppercase; white-space: nowrap; }
 .model-status i { width: 7px; height: 7px; border-radius: 50%; background: #30a46c; box-shadow: 0 0 0 3px rgba(48, 164, 108, .12); }
 .terrain-link { min-height: 36px; padding-inline: 11px; font-size: 12px; font-weight: 620; white-space: nowrap; }
@@ -201,6 +201,10 @@ h3 { font-size: 15px; font-weight: 670; line-height: 1.3; }
 .kpi span { color: var(--muted-foreground); font-size: 11.5px; }
 .kpi.met::after { border-color: #29986a; background: #42b97e; box-shadow: 0 0 0 4px rgba(48, 164, 108, .12); }
 .kpi.met strong { color: var(--cool); }
+.target-status { margin-bottom: 14px; padding: 15px 19px; }
+.target-status h2 { margin-bottom: 4px; font-size: 15px; }
+.target-status p { margin: 3px 0; color: var(--muted-foreground); font-size: 12px; }
+.target-status .target-estimate { font-weight: 650; }
 
 .status-banner { min-height: 43px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 7px 13px; border: 1px solid rgba(255, 255, 255, .82); border-radius: 15px; background: rgba(255, 255, 255, .44); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9); color: var(--muted-foreground); font-size: 12.5px; backdrop-filter: blur(16px); }
 .status-banner > span { display: inline-flex; align-items: center; gap: 8px; }
@@ -263,6 +267,17 @@ h3 { font-size: 15px; font-weight: 670; line-height: 1.3; }
 .impact-panel { margin: 14px 0; }
 .impact-panel > p { max-width: 1000px; }
 .svg-chart { width: 100%; height: auto; display: block; margin-top: 9px; }
+.stress-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 5px; font-size: 11px; }
+.stress-table th { padding: 8px; color: var(--muted-foreground); text-align: left; white-space: nowrap; }
+.stress-table td { min-width: 175px; padding: 10px; border: 1px solid var(--border-soft); border-radius: 12px; vertical-align: top; }
+.stress-table td strong, .stress-table td span, .stress-table td small { display: block; }
+.stress-table td strong { color: var(--foreground); font: 650 11px/1.5 var(--font-mono); }
+.stress-table td span { margin-top: 3px; font-size: 10px; font-weight: 650; }
+.stress-table td small { margin-top: 6px; color: var(--muted-foreground); font: 10px/1.45 var(--font-mono); }
+.stress-table .stress-high { background: rgba(231, 205, 248, .58); }
+.stress-table .stress-high span { color: #6d28d9; }
+.stress-table .stress-within { background: rgba(218, 241, 226, .56); }
+.stress-table .stress-within span { color: #12654a; }
 .watershed-bars { display: flex; flex-direction: column; gap: 13px; }
 .watershed-group { padding-top: 10px; }
 .watershed-group h3 { margin: 0 0 5px; }
@@ -298,6 +313,22 @@ h3 { font-size: 15px; font-weight: 670; line-height: 1.3; }
 .export-dialog h2 { margin-bottom: 8px; font-size: 23px; }
 .export-dialog > p:not(.modal-status) { color: var(--muted-foreground); }
 .modal-status { min-height: 20px; margin: 12px 0 0; color: var(--primary); font-size: 12px; }
+.demo-tour-card { width: min(390px, calc(100vw - 32px)); position: fixed; z-index: 80; right: 18px; bottom: 18px; padding: 18px; border: 1px solid rgba(255,255,255,.94); border-radius: 18px; background: rgba(248,252,249,.97); box-shadow: 0 20px 60px rgba(20,42,30,.28); }
+.demo-tour-card > p { margin: 0 0 8px; color: var(--muted-foreground); }
+.demo-tour-card h2 { font-size: 16px; }
+.demo-tour-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.demo-tour-actions button { min-height: 34px; padding: 6px 10px; font-size: 11.5px; }
+.tour-highlight { position: relative; z-index: 30; outline: 4px solid #e8a340 !important; outline-offset: 4px; box-shadow: 0 0 0 8px rgba(232,163,64,.25) !important; }
+
+@media print {
+  body { min-height: auto; color: #111; background: #fff; font-size: 11pt; }
+  body::before, .app-header, button, .demo-tour-card, .status-banner { display: none !important; }
+  .app-main { width: 100%; margin: 0; padding: 0; }
+  .panel, .card, .kpi { border: 1px solid #bbb; background: #fff; box-shadow: none; backdrop-filter: none; }
+  .workspace { display: block; }
+  .topo-stage { height: 360px; min-height: 0; }
+  .impact-panel, .methodology-section { break-inside: avoid; }
+}
 
 @media (max-width: 1180px) {
   .app-header { grid-template-columns: auto 1fr; gap: 13px; }
@@ -311,7 +342,7 @@ h3 { font-size: 15px; font-weight: 670; line-height: 1.3; }
   .app-header { position: static; grid-template-columns: 1fr auto; padding: 11px 16px 9px; }
   .app-header nav { grid-column: 1 / -1; grid-row: 2; width: 100%; justify-content: flex-start; overflow-x: auto; }
   .app-header nav a { padding: 8px 10px; font-size: 11.5px; }
-  .header-actions { grid-column: 1 / -1; grid-row: 3; justify-content: space-between; gap: 7px; }
+  .header-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; gap: 7px; }
   .model-status { font-size: 9px; }
   .app-main { width: min(100% - 28px, 620px); padding-top: 23px; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 12px; margin-bottom: 17px; }
@@ -336,6 +367,7 @@ h3 { font-size: 15px; font-weight: 670; line-height: 1.3; }
   .brand { font-size: 18px; }
   .terrain-link { min-height: 34px; padding-inline: 9px; font-size: 11px; }
   .header-actions button { min-height: 34px; padding: 7px 10px; font-size: 11px; }
+  .header-actions .model-status { flex: 1 0 100%; }
   h1 { font-size: 31px; }
   .kpi-strip { gap: 7px; }
   .kpi { min-height: 94px; padding: 11px; }

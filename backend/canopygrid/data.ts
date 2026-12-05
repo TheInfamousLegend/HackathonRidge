@@ -103,6 +103,19 @@ export const tools = {
     extraWinterHeatKWh: 0,
     treeCarbonKg: 0,
   },
+  smart_salting: {
+    cost: 10000,
+    eligible: ["arterial_road"],
+    coolingC: 0,
+    neighborCoolingC: 0,
+    runoffReduction: 0,
+    saltReduction: 0.35,
+    canopyM2: 0,
+    summerElectricitySavedKWh: 0,
+    solarKWh: 0,
+    extraWinterHeatKWh: 0,
+    treeCarbonKg: 0,
+  },
 } satisfies Record<string, Intervention>;
 export type Tool = keyof typeof tools;
 export function eligible(tool: Tool, use: LandUse) {
