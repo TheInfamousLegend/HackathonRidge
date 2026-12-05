@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Groveform</title>
 <style>
-:root { --ink:#39393A; --paper:#E6E6E6; --orange:#FF8552; --teal:#297373; --mint:#85FFC7; --line:color-mix(in srgb,var(--ink) 28%,var(--paper)); --surface:color-mix(in srgb,var(--paper) 92%,var(--mint)) }
+:root { --plum:#5C0029; --mint:#ACF7C1; --water:#94BFBE; --slate:#857C8D; --berry:#894369; --ink:#352b31; --paper:#faf9f5; --surface:white; --line:color-mix(in srgb,var(--slate) 52%,white) }
 * { box-sizing:border-box }
 body { margin:0; font:16px/1.5 'Segoe UI',sans-serif; background:var(--paper); color:var(--ink) }
-header { display:flex; align-items:center; gap:4vw; padding:14px 5vw; background:var(--ink); color:var(--paper) }
+header { display:flex; align-items:center; gap:4vw; padding:14px 5vw; background:var(--plum); color:var(--paper) }
 .brand { display:flex; align-items:center; gap:10px; font:600 29px Georgia,serif; letter-spacing:-1.4px }
 .mark { width:23px; height:26px; border:2px solid var(--mint); border-radius:2px 17px; transform:rotate(-14deg); background:repeating-linear-gradient(50deg,transparent 0 5px,var(--mint) 5px 7px) }
 nav { display:flex; flex-wrap:wrap; gap:4px }
@@ -18,57 +18,61 @@ nav a:hover,nav a[aria-current=page] { background:var(--mint); color:var(--ink) 
 main { max-width:1440px; margin:auto; padding:36px 5vw }
 main:empty { padding:0 }
 h1,h2,h3,p { margin:0 }
-h1,h2,h3 { font-family:Georgia,serif; font-weight:400; color:var(--ink) }
+h1,h2,h3 { font-family:Georgia,serif; font-weight:400; color:var(--plum) }
 h1 { font-size:clamp(2.5rem,5vw,4.5rem); line-height:1.04; letter-spacing:-.05em }
 h2 { font-size:1.8rem; letter-spacing:-.035em }
 h3 { font-size:1.45rem }
 p,small { color:var(--ink) }
 small { font-size:.85rem }
-.hero { display:grid; grid-template-columns:1.2fr 1fr; background:var(--surface); border:1px solid var(--line); border-radius:16px; overflow:hidden }
-.intro { padding:clamp(24px,4vw,55px) }
+.hero { display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:20px; padding:clamp(20px,3vw,42px); background:color-mix(in srgb,var(--water) 22%,var(--paper)); border:2px solid var(--plum); border-radius:18px; box-shadow:5px 6px 0 var(--water) }
+.intro { padding:clamp(4px,1.5vw,24px) }
 .hero p { margin:14px 0 22px; max-width:440px }
 button,input,.button { font:inherit }
 button,.button { display:inline-block; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 14px; text-decoration:none; cursor:pointer }
-.primary { background:var(--orange); border-color:var(--ink); color:var(--ink) }
-a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var(--teal); outline-offset:3px }
+.primary { background:var(--plum); border-color:var(--plum); color:white }
+a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var(--berry); outline-offset:3px }
 .columns,.grid { display:grid; gap:20px; margin:22px 0 }
 .columns { grid-template-columns:1.35fr 1fr }
 .grid { grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)) }
-.panel,.card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:22px }
+.panel,.card { background:var(--surface); border:2px solid var(--berry); border-radius:14px; padding:22px; box-shadow:4px 5px 0 color-mix(in srgb,var(--slate) 44%,var(--paper)) }
 .panel-head,.row { display:flex; align-items:center; justify-content:space-between; gap:12px }
 .panel-head { flex-wrap:wrap; margin-bottom:12px }
-.panel-head a { color:var(--teal) }
+.panel-head a { color:var(--berry) }
 .row { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
 .row b,.row small { display:block }
-.count { font:normal .95rem 'Segoe UI',sans-serif; color:var(--teal) }
+.count { font:normal .95rem 'Segoe UI',sans-serif; color:var(--berry) }
 .empty,.card p { margin:9px 0 }
-.search { background:var(--surface); color:var(--ink); width:min(100%,480px); padding:12px; border:1px solid var(--teal); border-radius:8px; margin:20px 0 0 }
-.park-photo { position:relative; margin:0; overflow:hidden; background:var(--teal) }
+.search { background:var(--surface); color:var(--ink); width:min(100%,480px); padding:12px; border:1px solid var(--berry); border-radius:8px; margin:20px 0 0 }
+.park-photo { position:relative; margin:0; overflow:hidden; background:var(--berry) }
 .park-photo img { display:block; width:100%; height:100%; object-fit:cover }
-.park-photo figcaption { position:absolute; bottom:0; right:0; padding:4px 9px; border-radius:5px 0 0; background:#242a2de0; font-size:12px }
-.park-photo a { color:white }
-.hero-photo { min-height:190px }
+.hero-gallery { display:grid; grid-template-columns:1.25fr .85fr; align-items:end; gap:12px; width:min(100%,490px); justify-self:center }
+.hero-photo,.home-projects .card-photo { border:2px solid var(--plum); border-radius:50% 50% 4px 4px / 40% 40% 4px 4px }
+.hero-photo { aspect-ratio:4/5; margin:0; background:var(--water) }
+.hero-photo + .hero-photo { margin-bottom:20px; aspect-ratio:3/5 }
 .hero-photo img { position:absolute; inset:0 }
-.card-photo { height:clamp(135px,13vw,200px); margin-bottom:15px; border-radius:6px }
+.card-photo { aspect-ratio:1.8; margin-bottom:16px; border-radius:8px }
+.home-projects .card-photo { aspect-ratio:1; max-height:325px }
+.columns .panel { border-top:6px solid var(--berry) }
+.columns .panel + .panel { border-top-color:var(--water) }
 .section-title { margin:28px 0 12px }
-@media(max-width:760px){header{flex-wrap:wrap;gap:8px}nav{order:3;width:100%}nav a{padding:6px 8px}.hero{grid-template-columns:1fr}.hero-photo{min-height:140px}.columns{grid-template-columns:1fr}main{padding:20px 4vw}}
+@media(max-width:760px){header{flex-wrap:wrap;gap:8px}nav{order:3;width:100%}nav a{padding:6px 8px}.hero{grid-template-columns:1fr}.hero-gallery{max-width:360px}.columns{grid-template-columns:1fr}main{padding:20px 4vw}}
 [hidden] { display:none !important }
 .signin { display:grid; grid-template-columns:1fr 1fr; min-height:100vh; min-height:100svh }
 .signin-left { padding:clamp(24px,4vw,72px); display:flex; flex-direction:column; gap:40px }
-.signin .brand { color:var(--ink); align-self:flex-start }
-.signin .mark { background-color:var(--ink); border-color:var(--ink) }
+.signin .brand { color:var(--plum); align-self:flex-start }
+.signin .mark { background-color:var(--plum); border-color:var(--plum) }
 .signin-form { width:100%; max-width:410px; margin:auto; padding-block:30px }
 .signin h1 { margin:8px 0 12px; font-size:clamp(48px,5.2vw,84px) }
 .signin-form label { display:block; font-weight:600; margin:18px 0 7px }
-.signin-form input { box-sizing:border-box; width:100%; padding:13px; border:1px solid var(--teal); border-radius:7px; background:var(--surface); color:var(--ink) }
+.signin-form input { box-sizing:border-box; width:100%; padding:13px; border:1px solid var(--berry); border-radius:7px; background:var(--surface); color:var(--ink) }
 .password-field { position:relative }
 .password-field input { padding-right:76px }
 .password-field button { position:absolute; right:6px; top:50%; transform:translateY(-50%); border:0; font-weight:600; font-size:.88rem }
 .signin-form .primary { width:100%; margin:18px 0; padding:12px; font-weight:600 }
 .form-error { color:var(--ink); font-weight:600 }
-.park { margin:0; position:relative; background:var(--teal); min-height:100%; overflow:hidden }
+.park { margin:0; position:relative; background:var(--berry); min-height:100%; overflow:hidden }
 .park img { position:absolute; width:100%; height:100%; object-fit:cover }
-.park figcaption { position:absolute; bottom:0; inset-inline:0; padding:64px 6% 6%; background:linear-gradient(transparent,#39393AEE); color:var(--paper); font:italic clamp(21px,2vw,32px) Georgia,serif }
+.park figcaption { position:absolute; bottom:0; inset-inline:0; padding:64px 6% 6%; background:linear-gradient(transparent,#39152DEE); color:var(--paper); font:italic clamp(21px,2vw,32px) Georgia,serif }
 .signout { background:transparent; color:var(--paper); border-color:var(--paper); padding:6px 10px }
 @media(max-width:760px){.signin {grid-template-columns:1fr}.signin-left{gap:12px}.signin-form {padding:22px 0}.park{height:36vh;min-height:220px}.park img{object-position:50% 60%}}
 header :focus-visible { outline-color:var(--mint) }
@@ -87,9 +91,9 @@ header :focus-visible { outline-color:var(--mint) }
 'use strict';
 const pages = {home:'Home', modeling:'Modeling', explore:'Explore projects', friends:'Friends', files:'Your files'};
 const projects = [
-  ['Alder Commons','Neighborhood park','A tree-lined promenade around a shared garden.','rocr'],
-  ['Harbour Steps','Waterfront','Pocket ponds and seating along a waterfront walk.','coga'],
-  ['Juniper Court','Pocket park','A compact courtyard planted for shade.','keaq']
+  ['Alder Commons','Neighborhood park','A tree-lined promenade around a shared garden.','alder'],
+  ['Harbour Steps','Waterfront','Pocket ponds and seating along a waterfront walk.','harbour'],
+  ['Juniper Court','Pocket park','A compact courtyard planted for shade.','juniper']
 ];
 const designers = [['Mira Chen','Landscape architect'],['Amir Khan','Urban planner'],['Jo Rivera','Community designer']];
 const main = document.querySelector('main');
@@ -133,23 +137,18 @@ function row(title, detail) {
   line.append(text);
   return line;
 }
-const parkPhotos = {
-  nama: ['National Mall', 'The World War II Memorial with the Lincoln Memorial in the distance.'],
-  rocr: ['Rock Creek Park', 'A bridge crossing a wooded creek in Rock Creek Park.'],
-  coga: ['Constitution Gardens', 'The Washington Monument beyond Constitution Gardens Pond.'],
-  keaq: ['Kenilworth Aquatic Gardens', 'A pond filled with lotus at Kenilworth Aquatic Gardens.']
+const parkImages = {
+  studio: 'Generated park concept with terraced lawns, a pavilion and city skyline.',
+  alder: 'Generated concept of an alder-lined promenade beside a shared garden.',
+  harbour: 'Generated waterfront concept with stone steps along the harbour.',
+  juniper: 'Generated courtyard concept with junipers, benches and brick apartments.'
 };
 function parkPhoto(id, style) {
-  const [location, description] = parkPhotos[id];
   const figure = node('figure','','park-photo ' + style);
   const image = node('img');
   image.src = 'parks/' + id + '.jpg';
-  image.alt = description;
-  const caption = node('figcaption');
-  const source = node('a',location + ' · NPS');
-  source.href = 'https://www.nps.gov/' + id + '/index.htm';
-  caption.append(source);
-  figure.append(image,caption);
+  image.alt = parkImages[id];
+  figure.append(image);
   return figure;
 }
 function projectCards(entries) {
@@ -166,7 +165,9 @@ function home() {
   const hero = node('section','','hero');
   const intro = node('div','','intro');
   intro.append(node('h1','Your design studio'),node('p','Your greenspace designs, design circle, and project inspiration in one place.'),link('Browse projects','explore','button primary'));
-  hero.append(intro,parkPhoto('nama','hero-photo'));
+  const gallery = node('div','','hero-gallery');
+  gallery.append(parkPhoto('studio','hero-photo'),parkPhoto('juniper','hero-photo'));
+  hero.append(intro,gallery);
   const saved = files(), friends = read('friends');
   const columns = node('div','','columns');
   const designs = sectionPanel('Saved designs',saved.length,'files','View files');
@@ -176,7 +177,9 @@ function home() {
   for (const friend of friends) circle.append(row(friend,designers.find(([name])=>name===friend)?.[1] || 'Design circle member'));
   if (!friends.length) circle.append(node('p','Add a designer from Friends to start your circle.','empty'));
   columns.append(designs,circle);
-  main.append(hero,columns,node('h2','Explore greenspaces','section-title'),projectCards(projects));
+  const featured = projectCards(projects);
+  featured.classList.add('home-projects');
+  main.append(hero,columns,node('h2','Explore greenspaces','section-title'),featured);
 }
 function fileCard(file) {
   const card = node('article','','card');
