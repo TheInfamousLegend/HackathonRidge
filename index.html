@@ -287,7 +287,13 @@ function render() {
   main.replaceChildren();
   main.setAttribute('aria-label',pages[page]);
   if (page === 'home') home();
-  else if (page !== 'modeling') directory(page);
+  else if (page === 'modeling') {
+    const editor = document.createElement('iframe');
+    editor.src = 'cube-studio.html';
+    editor.title = 'Groveform cube modeling workspace';
+    editor.style.cssText = 'width:100%;height:max(820px,85vh);border:0;display:block';
+    main.append(editor);
+  } else directory(page);
 }
 window.addEventListener('hashchange',render);
 window.addEventListener('storage',render);
