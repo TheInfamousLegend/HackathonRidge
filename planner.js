@@ -249,6 +249,7 @@ function updateKpis(container, result) {
     ["Winter Chloride Cut", number.format(result.targets.chlorideReductionPercent) + " %", result.targets.chlorideTargetMet ? "Target ≥ 35% met" : "Target: ≥ 35% reduction", result.targets.chlorideTargetMet],
     ["Urban Canopy", number.format(result.proposal.canopyPercent) + " %", "Oakville 40% benchmark", result.proposal.canopyPercent >= 40],
     ["Municipal Budget", money(result.spentCAD), money(result.remainingCAD) + " remaining", result.remainingCAD >= 0],
+    ["Net Annual Carbon", number.format(result.proposal.avoidedCO2eKgYear / 1000) + " t", "Modeled net CO₂e avoided / year", result.proposal.avoidedCO2eKgYear > 0],
   ];
   Array.from(container.children).forEach((card, i) => {
     const [title, value, detail, met] = kpiData[i];
@@ -956,7 +957,7 @@ export function renderPlanner(main) {
   heading.append(headingCopy, headingContext);
 
   const kpis = el("div", "", "kpi-strip");
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const card = el("article", "", "kpi");
     card.append(el("small"), el("strong"), el("span"));
     kpis.append(card);
@@ -1235,6 +1236,7 @@ export function renderImpact(main) {
     ["Winter Chloride Cut", number.format(r.targets.chlorideReductionPercent) + " %", r.targets.chlorideTargetMet ? "Target ≥ 35% met" : "Below 35% target", r.targets.chlorideTargetMet],
     ["Summer Runoff Cut", number.format(r.summerRunoffReductionPercent ?? 0) + " %", "1-hr storm retention", (r.summerRunoffReductionPercent ?? 0) > 0],
     ["Winter Runoff Cut", number.format(r.winterRunoffReductionPercent ?? 0) + " %", "Thaw event retention", (r.winterRunoffReductionPercent ?? 0) > 0],
+    ["Net Annual Carbon", number.format(r.proposal.avoidedCO2eKgYear / 1000) + " t", "Modeled net CO₂e avoided / year", r.proposal.avoidedCO2eKgYear > 0],
   ].forEach(([title, value, detail, met]) => {
     const card = el("article", "", "kpi" + (met ? " met" : ""));
     card.append(el("small", title), el("strong", value), el("span", detail));
