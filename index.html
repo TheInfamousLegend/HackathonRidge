@@ -77,7 +77,7 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 <div class="signin-left"><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div>
 <form class="signin-form" id="login-form">
 <h1 id="welcome">Welcome back.</h1><p>Sign in to your greenspace design studio.</p>
-<label for="email">Demo email</label><input id="email" type="email" required autocomplete="off" placeholder="designer@groveform.example">
+<label for="email">Demo email</label><input id="email" type="email" required autocomplete="off" placeholder="mango_lobster@coolmail.com">
 <label for="password">Demo password</label><div class="password-field"><input id="password" type="password" required autocomplete="off" placeholder="Enter the demo password"><button type="button" id="reveal" aria-controls="password" aria-pressed="false">Show</button></div>
 <p role="alert" class="form-error" id="login-error"></p><button class="primary" type="submit">Sign in</button>
 <div class="demo-note"><p>Try the studio with the shared demo account.</p><button type="button" id="fill-demo">Fill demo credentials</button></div>
@@ -219,8 +219,8 @@ const email = document.querySelector('#email');
 const password = document.querySelector('#password');
 const reveal = document.querySelector('#reveal');
 const error = document.querySelector('#login-error');
-const demoEmail = 'designer@groveform.example';
-const demoPassword = 'ParkStudio';
+const demoEmail = 'mango_lobster@coolmail.com';
+const demoPassword = 'password 123';
 function showPassword(visible) {
   password.type = visible ? 'text' : 'password';
   reveal.textContent = visible ? 'Hide' : 'Show';
