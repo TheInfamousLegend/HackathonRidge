@@ -21,6 +21,7 @@ import {
   DISTRICT_TOPO_META,
   buildTopographicModel,
   exportTopographyObj,
+  sampleDistrictElevation,
 } from "./backend/canopygrid/browser/index.js";
 
 const labels = {
@@ -33,7 +34,7 @@ const labels = {
   smart_salting: "Smart Salting & Anti-Icing",
 };
 const toolHints = {
-  native_canopy: "Sugar Maple / Bur Oak & White Pine · 40% benchmark",
+  native_canopy: "Sugar Maple / Bur Oak & White Pine · illustrative canopy target",
   bioswale: "Salt-tolerant sedges · Captures storm & snowmelt",
   permeable_interlock: "Gravel sub-base · Cuts winter road salt ~60%",
   solar_carport: "Bifacial tilted canopy · Snow-free stalls + solar",
@@ -77,6 +78,7 @@ let paintTool = null; // tool id | "inspect" | null
 let cachedTopo = null;
 let cachedTopoKey = "";
 let shadeCache = new Map();
+let targetEstimateCache = new Map();
 let stageResizeObserver = null;
 let liveRefs = null;
 let plannerMount = null;
@@ -84,6 +86,8 @@ let impactFilter = "";
 let impactSort = { key: "spentCAD", dir: -1 };
 let feasibilityTimer = null;
 let feasibilityRequest = 0;
+let savedPlansRenderVersion = 0;
+let savedPlansSyncController = null;
 let demoStep = null;
 
 const demoSteps = [
@@ -186,14 +190,13 @@ export async function copyPlanLink() {
       if (document.body.contains(button)) button.textContent = "Copy link";
     }, 1800);
   }
-  location.hash = hash;
-  if (location.hash === hash) {
-    notice = copied
-      ? "Shareable plan link copied."
-      : "Clipboard unavailable; the shareable plan link is in the address bar.";
-    noticeKind = copied ? "ok" : "error";
-    renderPlanner(plannerMount || document.querySelector("#content"));
-  }
+  location.hash !== hash && history.replaceState(null, "", hash);
+  notice = copied
+    ? "Shareable plan link copied."
+    : "Clipboard unavailable; the shareable plan link is in the address bar.";
+  noticeKind = copied ? "ok" : "error";
+  updateStatusBanner(liveRefs?.statusBanner);
+  if (!liveRefs) renderPlanner(plannerMount || document.querySelector("#content"));
 }
 
 export function loadSharedPlan(encoded) {
@@ -315,7 +318,10 @@ function parcelColor(parcel, edit, row, seasonName, currentLayer = layer) {
   }
   const metrics = row[mapMode];
   if (currentLayer === "plan") {
-    return mapMode === "proposal" && edit ? "#156144" : uses[parcel.use][2];
+    if (mapMode === "proposal" && edit) {
+      return edit === "smart_salting" ? "#3E6F78" : "#156144";
+    }
+    return uses[parcel.use][2];
   }
   if (currentLayer === "water") {
     const runoff = seasonName === "summer" ? metrics.summerRunoffL : metrics.winterRunoffL;
@@ -391,15 +397,6 @@ function applyParcel(parcelId, tool) {
   return changed;
 }
 
-function showInterventionDifference() {
-  paintTool = null;
-  mapMode = "proposal";
-  layer = "difference";
-  notice = "Intervention applied. The map now shows modeled change from baseline.";
-  noticeKind = "ok";
-  renderPlanner(plannerMount || document.querySelector("#content"));
-}
-
 function changeClimateOrBudget(key, value) {
   const next = key === "budget"
     ? { ...plan, budgetCAD: value }
@@ -446,7 +443,7 @@ function updateKpis(container, result) {
   const kpiData = [
     ["Summer Peak Cooling", number.format(result.targets.peakCoolingC) + " °C", result.targets.peakTargetMet ? `Target ≥ ${targets.peakCoolingC} °C met` : `Target: ≥ ${targets.peakCoolingC} °C`, result.targets.peakTargetMet],
     ["Winter Chloride Cut", number.format(result.targets.chlorideReductionPercent) + " %", result.targets.chlorideTargetMet ? `Target ≥ ${targets.chlorideReductionPercent}% met` : `Target: ≥ ${targets.chlorideReductionPercent}% reduction`, result.targets.chlorideTargetMet],
-    ["Urban Canopy", number.format(result.proposal.canopyPercent) + " %", "Oakville 40% benchmark", result.proposal.canopyPercent >= 40],
+    ["Urban Canopy", number.format(result.proposal.canopyPercent) + " %", "Illustrative 40% canopy target", result.proposal.canopyPercent >= 40],
     ["Municipal Budget", money(result.spentCAD), money(result.remainingCAD) + " remaining", result.remainingCAD >= 0],
     ["Net Annual Carbon", number.format(result.proposal.avoidedCO2eKgYear / 1000) + " t", "Modeled net CO₂e avoided / year", result.proposal.avoidedCO2eKgYear > 0],
   ];
@@ -493,10 +490,22 @@ function updateTargetStatus(container) {
   if (gap.met) return;
 
   const snapshot = structuredClone(plan);
+  const cacheKey = `${snapshot.district}|${JSON.stringify(snapshot.climate)}|${JSON.stringify(snapshot.edits)}`;
+  if (targetEstimateCache.has(cacheKey)) {
+    const cached = targetEstimateCache.get(cacheKey);
+    estimate.textContent = cached.feasible
+      ? `Needs about ${money(cached.budgetCAD)} to meet both targets.`
+      : "Not reachable within $2.5M under the current model assumptions.";
+    return;
+  }
   feasibilityTimer = setTimeout(() => {
     if (request !== feasibilityRequest || !document.body.contains(container)) return;
     try {
       const answer = minBudgetForTargets(snapshot);
+      targetEstimateCache.set(cacheKey, { feasible: answer.feasible, budgetCAD: answer.budgetCAD });
+      if (targetEstimateCache.size > 40) {
+        targetEstimateCache.delete(targetEstimateCache.keys().next().value);
+      }
       estimate.textContent = answer.feasible
         ? `Needs about ${money(answer.budgetCAD)} to meet both targets.`
         : "Not reachable within $2.5M under the current model assumptions.";
@@ -516,37 +525,36 @@ async function fetchShadeForParcel(parcelTopo, topoModel) {
       .map((b) => ({
         min: { x: b.min.x, z: b.min.z },
         max: { x: b.max.x, z: b.max.z },
+        baseY: b.baseY,
         height: b.height,
       })),
     existingTrees: topoModel.trees
       .filter((t) => t.kind === "existing")
-      .map((t) => ({ x: t.x, z: t.z, radius: t.radius, centerHeight: t.centerHeight })),
+      .map((t) => ({ x: t.x, z: t.z, baseY: t.y, radius: t.radius, centerHeight: t.centerHeight })),
     proposedTrees: topoModel.trees
       .filter((t) => t.kind === "proposed")
-      .map((t) => ({ x: t.x, z: t.z, radius: t.radius, centerHeight: t.centerHeight })),
+      .map((t) => ({ x: t.x, z: t.z, baseY: t.y, radius: t.radius, centerHeight: t.centerHeight })),
     samples: [
-      { x: parcelTopo.centerX - 4, z: parcelTopo.centerZ - 4 },
-      { x: parcelTopo.centerX + 4, z: parcelTopo.centerZ - 4 },
-      { x: parcelTopo.centerX, z: parcelTopo.centerZ },
-      { x: parcelTopo.centerX - 4, z: parcelTopo.centerZ + 4 },
-      { x: parcelTopo.centerX + 4, z: parcelTopo.centerZ + 4 },
+      { x: parcelTopo.centerX - 4, z: parcelTopo.centerZ - 4, y: parcelTopo.meanElevM },
+      { x: parcelTopo.centerX + 4, z: parcelTopo.centerZ - 4, y: parcelTopo.meanElevM },
+      { x: parcelTopo.centerX, z: parcelTopo.centerZ, y: parcelTopo.meanElevM },
+      { x: parcelTopo.centerX - 4, z: parcelTopo.centerZ + 4, y: parcelTopo.meanElevM },
+      { x: parcelTopo.centerX + 4, z: parcelTopo.centerZ + 4, y: parcelTopo.meanElevM },
     ],
   };
-  if (isHttp) {
-    try {
-      const res = await fetch("/api/shade", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        shadeCache.set(cacheKey, data);
-        return data;
-      }
-    } catch {}
+  if (!isHttp) return null;
+  const res = await fetch("/api/shade", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`server returned ${res.status}`);
+  const data = await res.json();
+  if (!data?.baseline || !data?.proposal) {
+    throw new Error("server returned an invalid shade estimate");
   }
-  return null;
+  shadeCache.set(cacheKey, data);
+  return data;
 }
 
 function updateInspector(inspector, result) {
@@ -567,7 +575,7 @@ function updateInspector(inspector, result) {
 
   inspector.append(
     el("h2", `${uses[parcel.use][0]} · ${selected.toUpperCase()}`),
-    el("p", `Drains to ${parcel.watershed} · Vulnerability ${parcel.vulnerability}/5${pTopo ? ` · ${pTopo.meanRealElevM} m ASL · Slope ${pTopo.slopePct}%` : ""}`, "plan-guide")
+    el("p", `Drains to ${parcel.watershed} · Vulnerability ${parcel.vulnerability}/5${pTopo ? ` · Illustrative elevation ${pTopo.meanRealElevM} m ASL · Modeled slope ${pTopo.slopePct}%` : ""}`, "plan-guide")
   );
   const metrics = el("div", "", "metric-grid");
   const shadeSpan = el("strong", "Checking…");
@@ -579,9 +587,9 @@ function updateInspector(inspector, result) {
     el("span", "Summer surface °C"), el("strong", `${number.format(baseline.surfaceC)} → ${number.format(proposal.surfaceC)} °C`),
     el("span", "Summer storm runoff"), el("strong", `${integer.format(baseline.summerRunoffL)} → ${integer.format(proposal.summerRunoffL)} L`),
     el("span", "Winter snowmelt runoff"), el("strong", `${integer.format(baseline.winterRunoffL)} → ${integer.format(proposal.winterRunoffL)} L`),
-    el("span", "Winter road-salt Cl⁻"), el("strong", `${number.format(baseline.chlorideKgSeason)} → ${number.format(proposal.chlorideKgSeason)} kg/yr`),
+    el("span", "Seasonal road-salt Cl⁻"), el("strong", `${number.format(baseline.chlorideKgSeason)} → ${number.format(proposal.chlorideKgSeason)} kg/season`),
     el("span", "Thaw Cl⁻ concentration"), el("strong", concText),
-    el("span", "3D direct-sun shade"), shadeSpan
+    el("span", "3D shade estimate (demo)"), shadeSpan
   );
   inspector.append(metrics);
 
@@ -598,8 +606,11 @@ function updateInspector(inspector, result) {
           : Math.round((shade.proposal.shadedCount / total) * 100);
         shadeSpan.textContent = `${bPct}% → ${pPct}%`;
       } else {
-        shadeSpan.textContent = "Offline";
+        shadeSpan.textContent = "Requires local server";
       }
+    }).catch((error) => {
+      if (!document.body.contains(shadeSpan)) return;
+      shadeSpan.textContent = `Unavailable: ${error.message}`;
     });
   }
 
@@ -619,13 +630,13 @@ function updateInspector(inspector, result) {
   for (const [id] of eligibleTools) {
     actions.append(
       button(labels[id], () => {
-        if (applyParcel(parcel.id, id)) showInterventionDifference();
+        applyParcel(parcel.id, id);
       }, current === id ? "active" : "")
     );
   }
   if (current) {
     actions.append(button("Revert to baseline", () => {
-      if (applyParcel(parcel.id, null)) showInterventionDifference();
+      applyParcel(parcel.id, null);
     }));
   }
   inspector.append(actions);
@@ -682,8 +693,9 @@ function build3DStage(result, readoutEl) {
   let hoverParcelId = null;
   let pickTriangles = [];
   let pointerMode = null; // "orbit" | "paint"
-  let strokeChanged = false;
   let paintedThisStroke = new Set();
+  let lastResult = result;
+  let lastReadoutKey = "";
   let lastX = 0;
   let lastY = 0;
   let downX = 0;
@@ -711,12 +723,18 @@ function build3DStage(result, readoutEl) {
     ];
   }
 
-  function updateReadout(pid, currentResult = result) {
+  function updateReadout(pid, currentResult = lastResult) {
+    if (!readoutEl) return;
     const activePid = pid || selected;
-    if (!activePid || !readoutEl) {
-      if (readoutEl) {
-        readoutEl.innerHTML = `<span>Terrain: <strong>${DISTRICT_TOPO_META[plan.district].municipality}</strong> · 96 parcels (240 m × 160 m)</span><span>Drag to orbit · Scroll to zoom · Click or Arrow keys to inspect</span>`;
-      }
+    const nextKey = `${plan.district}|${season}|${layer}|${mapMode}|${activePid || ""}|${JSON.stringify(plan.edits)}`;
+    if (nextKey === lastReadoutKey && readoutEl.childElementCount) return;
+    lastReadoutKey = nextKey;
+
+    if (!activePid) {
+      const s1 = el("span", "Terrain: ");
+      s1.append(el("strong", DISTRICT_TOPO_META[plan.district].municipality), document.createTextNode(" · 96 parcels (240 m × 160 m)"));
+      const s2 = el("span", "Drag to orbit · Scroll to zoom · Click or Arrow keys to inspect");
+      readoutEl.replaceChildren(s1, s2);
       return;
     }
     const model = getTopoModel(
@@ -728,19 +746,38 @@ function build3DStage(result, readoutEl) {
     const metrics = r[mapMode];
     const saltConc = metrics.eventChlorideMgL !== null ? `${integer.format(metrics.eventChlorideMgL)} mg/L` : "0 mg/L";
     const highSalt = metrics.eventChlorideMgL !== null && metrics.eventChlorideMgL >= 120 ? " ABOVE GUIDELINE" : "";
-    readoutEl.innerHTML =
-      `<span><strong>${activePid.toUpperCase()}</strong> · ${uses[pTopo.use][0]} · ${pTopo.watershed} (Tier ${r.parcel.vulnerability})</span>` +
-      `<span>Elev <strong>${pTopo.meanRealElevM} m</strong> · Slope <strong>${pTopo.slopePct}%</strong> · ` +
-      (season === "summer"
-        ? `${mapMode === "baseline" ? "Baseline" : "Proposal"} surface <strong>${number.format(metrics.surfaceC)} °C</strong> · Storm <strong>${integer.format(metrics.summerRunoffL)} L</strong>`
-        : `${mapMode === "baseline" ? "Baseline" : "Proposal"} salt <strong>${number.format(metrics.chlorideKgSeason)} kg</strong> (${saltConc}${highSalt}) · Thaw <strong>${integer.format(metrics.winterRunoffL)} L</strong>`) +
-      `</span>` +
-      (layer === "difference"
-        ? `<span>Change from baseline: <strong>${interventionDeltaLabel(r, season)}</strong></span>`
-        : "");
+    const s1 = el("span");
+    s1.append(el("strong", activePid.toUpperCase()), document.createTextNode(` · ${uses[pTopo.use][0]} · ${pTopo.watershed} (Tier ${r.parcel.vulnerability})`));
+
+    const s2 = el("span");
+    const modeLabel = mapMode === "baseline" ? "Baseline" : "Proposal";
+    if (season === "summer") {
+      s2.append(
+        document.createTextNode(`Illustrative elev `), el("strong", `${pTopo.meanRealElevM} m ASL`),
+        document.createTextNode(` · Modeled slope `), el("strong", `${pTopo.slopePct}%`),
+        document.createTextNode(` · ${modeLabel} surface `), el("strong", `${number.format(metrics.surfaceC)} °C`),
+        document.createTextNode(` · Storm `), el("strong", `${integer.format(metrics.summerRunoffL)} L`),
+      );
+    } else {
+      s2.append(
+        document.createTextNode(`Illustrative elev `), el("strong", `${pTopo.meanRealElevM} m ASL`),
+        document.createTextNode(` · Modeled slope `), el("strong", `${pTopo.slopePct}%`),
+        document.createTextNode(` · ${modeLabel} salt `), el("strong", `${number.format(metrics.chlorideKgSeason)} kg`),
+        document.createTextNode(` (${saltConc}${highSalt}) · Thaw `), el("strong", `${integer.format(metrics.winterRunoffL)} L`),
+      );
+    }
+
+    const parts = [s1, s2];
+    if (layer === "difference") {
+      const s3 = el("span", "Change from baseline: ");
+      s3.append(el("strong", interventionDeltaLabel(r, season)));
+      parts.push(s3);
+    }
+    readoutEl.replaceChildren(...parts);
   }
 
-  function draw(currentResult = result) {
+  function draw(currentResult = lastResult) {
+    lastResult = currentResult;
     const model = getTopoModel(
       mapMode === "baseline" ? { ...plan, edits: {} } : plan,
     );
@@ -849,17 +886,19 @@ function build3DStage(result, readoutEl) {
       }
     }
 
-    // Arterial road ribbons draped across terrain (row 3: z = -10, col 7: x = +30)
+    // Arterial road ribbons draped across terrain (row 3: z = -10, col 7: x = +30), clamped inside site bounds
     for (let k = 0; k < 24; k++) {
-      const rx = -115 + k * 10;
-      const pA = project(rx, model.parcels[3 * 12 + Math.min(11, Math.floor((rx + 120) / 20))].meanElevM + 0.12, -10, w, h);
-      const pB = project(rx + 10, model.parcels[3 * 12 + Math.min(11, Math.floor((rx + 129) / 20))].meanElevM + 0.12, -10, w, h);
+      const rx1 = -120 + k * 10;
+      const rx2 = -120 + (k + 1) * 10;
+      const pA = project(rx1, sampleDistrictElevation(plan.district, rx1, -10, reliefScale) + 0.14, -10, w, h);
+      const pB = project(rx2, sampleDistrictElevation(plan.district, rx2, -10, reliefScale) + 0.14, -10, w, h);
       if (pA && pB) drawList.push({ kind: "road", depth: (pA.depth + pB.depth) * 0.5 - 0.3, pa: pA, pb: pB });
     }
     for (let k = 0; k < 16; k++) {
-      const rz = -75 + k * 10;
-      const pA = project(30, model.parcels[Math.min(7, Math.floor((rz + 80) / 20)) * 12 + 7].meanElevM + 0.12, rz, w, h);
-      const pB = project(30, model.parcels[Math.min(7, Math.floor((rz + 89) / 20)) * 12 + 7].meanElevM + 0.12, rz + 10, w, h);
+      const rz1 = -80 + k * 10;
+      const rz2 = -80 + (k + 1) * 10;
+      const pA = project(30, sampleDistrictElevation(plan.district, 30, rz1, reliefScale) + 0.14, rz1, w, h);
+      const pB = project(30, sampleDistrictElevation(plan.district, 30, rz2, reliefScale) + 0.14, rz2, w, h);
       if (pA && pB) drawList.push({ kind: "road", depth: (pA.depth + pB.depth) * 0.5 - 0.3, pa: pA, pb: pB });
     }
 
@@ -980,6 +1019,9 @@ function build3DStage(result, readoutEl) {
       } else if (pTopo.tool === "transit_shelter") {
         const pt = project(pTopo.centerX + 4, pTopo.meanElevM + 3.6, pTopo.centerZ + 4, w, h);
         if (pt) drawList.push({ kind: "shelter", depth: pt.depth - 0.45, pt });
+      } else if (pTopo.tool === "smart_salting") {
+        const pt = project(pTopo.centerX, pTopo.meanElevM + 0.25, pTopo.centerZ, w, h);
+        if (pt) drawList.push({ kind: "salting", depth: pt.depth - 0.38, pt });
       }
 
       // Dual-coded markers for civic anchors & high-stress hotspots / selected parcel
@@ -1090,6 +1132,18 @@ function build3DStage(result, readoutEl) {
         const s = Math.max(4, d.pt.scale * 2.1);
         ctx.fillStyle = "#0284C7";
         ctx.fillRect(d.pt.sx - s, d.pt.sy - s * 0.5, s * 2, s);
+      } else if (d.kind === "salting") {
+        const s = Math.max(4, d.pt.scale * 3.0);
+        ctx.strokeStyle = "#E0F2FE";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(d.pt.sx - s, d.pt.sy);
+        ctx.lineTo(d.pt.sx + s, d.pt.sy);
+        ctx.stroke();
+        ctx.fillStyle = "#0284C7";
+        ctx.beginPath();
+        ctx.arc(d.pt.sx, d.pt.sy, Math.max(2.5, s * 0.28), 0, Math.PI * 2);
+        ctx.fill();
       } else if (d.kind === "tree") {
         const r = Math.max(3.2, d.pt.scale * d.tr.radius * (season === "winter" ? 0.45 : 0.78));
         ctx.beginPath();
@@ -1136,7 +1190,6 @@ function build3DStage(result, readoutEl) {
     lastX = downX = e.clientX;
     lastY = downY = e.clientY;
     paintedThisStroke.clear();
-    strokeChanged = false;
     const shouldPaint = paintTool && paintTool !== "inspect" && e.button === 0 && !e.shiftKey;
     pointerMode = shouldPaint ? "paint" : "orbit";
     canvas.setPointerCapture(e.pointerId);
@@ -1147,7 +1200,7 @@ function build3DStage(result, readoutEl) {
       if (pid) {
         selected = pid;
         paintedThisStroke.add(pid);
-        strokeChanged = applyParcel(pid, paintTool) || strokeChanged;
+        applyParcel(pid, paintTool);
       }
     }
   });
@@ -1162,7 +1215,7 @@ function build3DStage(result, readoutEl) {
       camera.pitch = Math.max(0.18, Math.min(1.48, camera.pitch + (e.clientY - lastY) * 0.007));
       lastX = e.clientX;
       lastY = e.clientY;
-      draw(simulate(plan));
+      draw(lastResult);
       return;
     }
 
@@ -1170,24 +1223,21 @@ function build3DStage(result, readoutEl) {
     if (pointerMode === "paint" && pid && !paintedThisStroke.has(pid)) {
       selected = pid;
       paintedThisStroke.add(pid);
-      strokeChanged = applyParcel(pid, paintTool) || strokeChanged;
+      applyParcel(pid, paintTool);
       return;
     }
 
     if (pid !== hoverParcelId) {
       hoverParcelId = pid;
-      draw(simulate(plan));
+      draw(lastResult);
     }
   });
 
   canvas.addEventListener("pointerup", (e) => {
     if (!pointerMode) return;
     const wasOrbit = pointerMode === "orbit";
-    const wasPaint = pointerMode === "paint";
     pointerMode = null;
     try { canvas.releasePointerCapture(e.pointerId); } catch {}
-    if (wasPaint && strokeChanged) showInterventionDifference();
-    strokeChanged = false;
     if (wasOrbit && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
       const rect = canvas.getBoundingClientRect();
       const pid = pickParcelAt(e.clientX - rect.left, e.clientY - rect.top);
@@ -1201,14 +1251,12 @@ function build3DStage(result, readoutEl) {
   canvas.addEventListener("pointercancel", () => {
     pointerMode = null;
     paintedThisStroke.clear();
-    if (strokeChanged) showInterventionDifference();
-    strokeChanged = false;
   });
 
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     camera.zoom = Math.max(0.58, Math.min(2.2, camera.zoom * (e.deltaY < 0 ? 1.08 : 0.92)));
-    draw(simulate(plan));
+    draw(lastResult);
   }, { passive: false });
 
   // Keyboard arrow navigation across the 96 topographic parcels
@@ -1228,12 +1276,12 @@ function build3DStage(result, readoutEl) {
       refreshPlannerLive();
     } else if ((e.key === "Enter" || e.key === " ") && selected && paintTool && paintTool !== "inspect") {
       e.preventDefault();
-      if (applyParcel(selected, paintTool)) showInterventionDifference();
+      applyParcel(selected, paintTool);
     }
   });
 
   const observer = new ResizeObserver(() => {
-    if (document.body.contains(canvas)) draw(simulate(plan));
+    if (document.body.contains(canvas)) draw(lastResult);
     else {
       observer.disconnect();
       if (stageResizeObserver === observer) stageResizeObserver = null;
@@ -1781,7 +1829,7 @@ export function renderImpact(main) {
     ["count", "Units"],
     ["spentCAD", "CAD Spend"],
     ["treatedParcelMeanCoolingC", "Mean °C Drop"],
-    ["chlorideAvoidedKg", "Salt Avoided"],
+    ["chlorideAvoidedKg", "Salt Avoided (kg Cl⁻/season)"],
     ["summerRunoffAvoidedL", "Summer Runoff Avoided"],
     ["winterRunoffAvoidedL", "Winter Runoff Avoided"],
     ["annualAvoidedCO2eKg", "Net CO₂e/yr"],
@@ -1825,7 +1873,7 @@ export function renderImpact(main) {
         el("td", String(i.count)),
         el("td", money(i.spentCAD)),
         el("td", number.format(i.treatedParcelMeanCoolingC) + " °C"),
-        el("td", number.format(i.chlorideAvoidedKg) + " kg"),
+        el("td", number.format(i.chlorideAvoidedKg) + " kg Cl⁻/season"),
         el("td", integer.format(i.summerRunoffAvoidedL) + " L"),
         el("td", integer.format(i.winterRunoffAvoidedL) + " L"),
         el("td", integer.format(i.annualAvoidedCO2eKg) + " kg/yr")
@@ -1841,10 +1889,17 @@ export function renderImpact(main) {
 
 export function renderSavedPlans(main) {
   clearStageObserver();
+  savedPlansSyncController?.abort();
+  const renderVersion = ++savedPlansRenderVersion;
   const status = el("div", "", "status-banner" + (noticeKind ? " " + noticeKind : ""));
   status.setAttribute("role", "status");
-  status.append(el("span", noticeKind ? notice : "Plans stay in this browser, ready for your next workshop."));
+  status.append(el("span", noticeKind ? notice : "Plans stay in this browser and sync with /api/plans when running the local server."));
   main.replaceChildren(el("h1", "Saved Plans"), el("p", "Compare scenarios and return to any previous district design.", "plan-guide page-lead"), status);
+
+  if (isHttp) {
+    syncSavedPlans(main, status, renderVersion);
+  }
+
   const records = store().list();
   if (!records.length) {
     const empty = el("section", "", "panel plan-empty");
@@ -1876,13 +1931,28 @@ export function renderSavedPlans(main) {
     actions.append(
       button("Load", () => openOption(record.id), "primary"),
       button("Delete", async () => {
+        savedPlansSyncController?.abort();
+        savedPlansRenderVersion++;
         store().remove(record.id);
         notice = `Deleted "${record.name}" from this browser.`;
         noticeKind = "ok";
-        renderSavedPlans(main);
         if (isHttp) {
-          try { await fetch(`/api/plans/${encodeURIComponent(record.id)}`, { method: "DELETE" }); } catch {}
+          try {
+            const response = await fetch(`/api/plans/${encodeURIComponent(record.id)}`, { method: "DELETE" });
+            if (!response.ok && response.status !== 404) {
+              throw new Error(`server returned ${response.status}`);
+            }
+            if (response.status === 404) {
+              notice = `Deleted "${record.name}" from this browser; no server copy was found.`;
+            } else {
+              notice = `Deleted "${record.name}" from this browser and server.`;
+            }
+          } catch (error) {
+            notice = `Deleted "${record.name}" from this browser, but server deletion failed: ${error.message}`;
+            noticeKind = "error";
+          }
         }
+        renderSavedPlans(main);
       })
     );
     const compare = button("Compare", () => {
@@ -1900,7 +1970,7 @@ export function renderSavedPlans(main) {
       else c.append(
         el("p", "Spend Δ: " + money(result.delta.spentCAD)),
         el("p", "Surface °C Δ: " + number.format(result.delta.meanSurfaceC) + " °C"),
-        el("p", "Chloride Δ: " + number.format(result.delta.chlorideKgSeason) + " kg/yr"),
+        el("p", "Chloride Δ: " + number.format(result.delta.chlorideKgSeason) + " kg Cl⁻/season"),
         el("p", "Summer Runoff Δ: " + integer.format(result.delta.summerRunoffL) + " L"),
         el("p", "Winter Runoff Δ: " + integer.format(result.delta.winterRunoffL) + " L")
       );
@@ -1915,11 +1985,109 @@ export function renderSavedPlans(main) {
   main.append(grid, comparison);
 }
 
+async function syncSavedPlans(main, status, renderVersion) {
+  const controller = new AbortController();
+  savedPlansSyncController = controller;
+  const isCurrent = () =>
+    renderVersion === savedPlansRenderVersion && document.body.contains(status);
+  const reportFailure = (message) => {
+    if (!isCurrent()) return;
+    status.className = "status-banner error";
+    status.firstElementChild.textContent = `Saved-plan sync issue: ${message}`;
+  };
+  try {
+    const response = await fetch("/api/plans", { signal: controller.signal });
+    if (!response.ok) throw new Error(`server returned ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data?.plans)) throw new Error("server returned an invalid plan list");
+    if (!isCurrent()) return;
+
+    const localRecords = store().list();
+    const localById = new Map(localRecords.map((record) => [record.id, record]));
+    const remoteById = new Map();
+    let importedAny = false;
+    let skipped = 0;
+    for (const record of data.plans) {
+      if (!record?.id || typeof record.name !== "string" || !record.plan) {
+        skipped++;
+        continue;
+      }
+      try {
+        validate(record.plan);
+        const timestamp = Number.isFinite(record.savedAt)
+          ? record.savedAt
+          : Date.parse(record.savedAt);
+        if (!Number.isFinite(timestamp)) throw new Error("invalid saved date");
+        const normalized = {
+          id: record.id,
+          name: record.name,
+          savedAt: new Date(timestamp).toISOString(),
+          plan: record.plan,
+        };
+        remoteById.set(record.id, normalized);
+        const local = localById.get(record.id);
+        if (!local || timestamp > Date.parse(local.savedAt)) {
+          localStorage.setItem("canopygrid:v1:" + record.id, JSON.stringify(normalized));
+          importedAny = true;
+        }
+      } catch {
+        skipped++;
+      }
+    }
+
+    let uploadFailures = 0;
+    for (const record of localRecords) {
+      if (!isCurrent()) return;
+      const remote = remoteById.get(record.id);
+      if (remote && Date.parse(record.savedAt) <= Date.parse(remote.savedAt)) continue;
+      try {
+        const upload = await fetch("/api/plans", {
+          signal: controller.signal,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(record),
+        });
+        if (!upload.ok) {
+          uploadFailures++;
+          continue;
+        }
+        const result = await upload.json();
+        if (!isCurrent()) return;
+        if (result.record?.id === record.id && Number.isFinite(result.record.savedAt)) {
+          localStorage.setItem(
+            "canopygrid:v1:" + record.id,
+            JSON.stringify({ ...record, savedAt: new Date(result.record.savedAt).toISOString() }),
+          );
+        }
+      } catch {
+        uploadFailures++;
+      }
+    }
+
+    if (importedAny && location.hash === "#saved") {
+      renderSavedPlans(main);
+      return;
+    }
+    if (skipped || uploadFailures) {
+      reportFailure(
+        [
+          skipped ? `${skipped} server record(s) could not be imported` : "",
+          uploadFailures ? `${uploadFailures} local plan(s) could not be uploaded` : "",
+        ].filter(Boolean).join("; "),
+      );
+    }
+  } catch (error) {
+    reportFailure(error.message);
+  } finally {
+    if (savedPlansSyncController === controller) savedPlansSyncController = null;
+  }
+}
+
 export function renderMethodology(main) {
   clearStageObserver();
   main.replaceChildren(el("h1", "Methodology & Ontario Formulas"));
   const sections = [
-    ["Oakville–Mississauga 3D Topography", "Each district models local glacial plain, bluff, and creek valley relief across a 240 m × 160 m site (96 parcels × 400 m²): Speers Rd & GO Industrial (Sixteen Mile Creek), Mississauga City Centre & Hurontario (Cooksville Creek), and Clarkson–Port Credit Lakeshore (Lake Ontario & Credit River)."],
+    ["Illustrative Oakville–Mississauga 3D Terrain", "The Planner uses simplified terrain surfaces and assumed parcel layouts across a 240 m × 160 m site (96 parcels × 400 m²). Elevations, slopes, land-use classifications, and vulnerability scores are demo assumptions—not parcel survey or engineering data. The separate Site Survey provides GIS coverage only for Speers Road / Kerr Street."],
     ["Summer Heatwave Physics", "Surface temperature (°C) = ambient heatwave + 12 × (1 − albedo) − 4 × existing canopy − tool cooling − 3×3 neighbor evapotranspiration spillover (capped at 1.5 °C)."],
     ["Summer Storm Runoff", "1-hour storm event: rainfall (mm) × 400 m² × parcel runoff coefficient gives litres discharged. Permeable Interlock reduces the runoff coefficient by 0.48."],
     ["Winter Snowmelt & Freeze-Thaw", "Snowpack depth (cm) converts to water equivalent via a 0.20 density ratio, plus 25% of thaw rain-on-snow intensity. Frozen ground adds +0.08 runoff coefficient (capped at 1.0)."],

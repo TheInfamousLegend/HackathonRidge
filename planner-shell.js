@@ -55,6 +55,10 @@ function render() {
   }
 
   document.body.classList.toggle("survey-active",page === "atlas");
+  const modelStatus = document.querySelector(".model-status");
+  if (modelStatus?.lastChild) {
+    modelStatus.lastChild.textContent = page === "atlas" ? "Survey GIS + ECCC" : "Local 4-season model";
+  }
   if (page === "atlas") closeAtlas=openAtlas(main);
   else if (page === "planner") renderPlanner(main);
   else if (page === "impact") renderImpact(main);

@@ -18,6 +18,13 @@ const backendDir = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = normalize(join(backendDir, '..'));
 const defaultPlansFile = join(backendDir, 'data', 'plans.json');
 
+class PlansStoreError extends Error {
+  constructor(message, options) {
+    super(message, options);
+    this.name = 'PlansStoreError';
+  }
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -58,20 +65,34 @@ async function readJson(request) {
 }
 
 function readPlansStore(plansFile) {
+  let raw;
   try {
-    const raw = readFileSync(plansFile, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed.plans) ? parsed.plans : [];
-  } catch {
-    return [];
+    raw = readFileSync(plansFile, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw new PlansStoreError('Could not read the saved plans file', { cause: error });
   }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new PlansStoreError('The saved plans file contains invalid JSON', { cause: error });
+  }
+  if (!parsed || !Array.isArray(parsed.plans)) {
+    throw new PlansStoreError('The saved plans file must contain a plans array');
+  }
+  return parsed.plans;
 }
 
 function writePlansStore(plansFile, plans) {
-  mkdirSync(dirname(plansFile), { recursive: true });
   const tmp = `${plansFile}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ plans }, null, 2), 'utf8');
-  renameSync(tmp, plansFile);
+  try {
+    mkdirSync(dirname(plansFile), { recursive: true });
+    writeFileSync(tmp, JSON.stringify({ plans }, null, 2), 'utf8');
+    renameSync(tmp, plansFile);
+  } catch (error) {
+    throw new PlansStoreError('Could not write the saved plans file', { cause: error });
+  }
 }
 
 async function serveStatic(relativePath, response) {
@@ -86,6 +107,7 @@ async function serveStatic(relativePath, response) {
     const mime = MIME_TYPES[extname(fullPath)] || 'application/octet-stream';
     response.writeHead(200, {
       'Content-Type': mime,
+      'Content-Length': content.length,
       'Access-Control-Allow-Origin': '*',
     });
     response.end(content);
@@ -183,8 +205,13 @@ export function createApiServer(options = {}) {
 
     if (path === '/api/plans') {
       if (method === 'GET') {
-        const plans = readPlansStore(plansFile).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-        return respond(response, 200, { plans });
+        try {
+          const plans = readPlansStore(plansFile).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+          return respond(response, 200, { plans });
+        } catch (error) {
+          console.error(error);
+          return respond(response, 500, { error: 'Saved plans are unavailable' });
+        }
       }
       if (method === 'POST') {
         try {
@@ -203,18 +230,28 @@ export function createApiServer(options = {}) {
           return respond(response, idx >= 0 ? 200 : 201, { record });
         } catch (error) {
           if (error instanceof SyntaxError) return respond(response, 400, { error: 'Expected valid JSON' });
+          if (error instanceof PlansStoreError) {
+            console.error(error);
+            return respond(response, 500, { error: 'Saved plans could not be stored' });
+          }
           return respond(response, 400, { error: error?.message || 'Invalid plan payload' });
         }
       }
     }
 
     if (method === 'DELETE' && path.startsWith('/api/plans/')) {
-      const id = decodeURIComponent(path.slice('/api/plans/'.length)).trim();
-      const plans = readPlansStore(plansFile);
-      const next = plans.filter((p) => p.id !== id);
-      if (next.length === plans.length) return respond(response, 404, { error: 'Plan not found' });
-      writePlansStore(plansFile, next);
-      return respond(response, 200, { deleted: id });
+      try {
+        const id = decodeURIComponent(path.slice('/api/plans/'.length)).trim();
+        const plans = readPlansStore(plansFile);
+        const next = plans.filter((p) => p.id !== id);
+        if (next.length === plans.length) return respond(response, 404, { error: 'Plan not found' });
+        writePlansStore(plansFile, next);
+        return respond(response, 200, { deleted: id });
+      } catch (error) {
+        if (error instanceof URIError) return respond(response, 400, { error: 'Invalid plan id' });
+        console.error(error);
+        return respond(response, 500, { error: 'Saved plans could not be updated' });
+      }
     }
 
     if (path === '/api/shade') {
@@ -258,7 +295,7 @@ export function createApiServer(options = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const server = createApiServer();
-  server.listen(Number(process.env.PORT ?? 3000), '0.0.0.0', () => {
+  server.listen(Number(process.env.PORT ?? 3000), () => {
     console.log(`CanopyGrid 3D Topographic & CoolBlock API listening on port ${server.address().port}`);
   });
 }

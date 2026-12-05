@@ -68,7 +68,7 @@ body::before {
 .header-actions {
   margin-left: auto;
 }
-.header-actions .model-status {
+body.survey-active .header-actions .model-status {
   display: none;
 }
 .app-header .header-actions button {
@@ -81,87 +81,94 @@ body .app-main {
   margin: 0 auto;
   padding: 22px clamp(12px, 2.5vw, 42px) 42px;
 }
-button,
-input,
-select,
-.button,
-.segmented,
-.segmented button,
-.panel,
-.card,
-.kpi,
-.topo-stage,
-.save-bar,
-.tool-card,
-.status-banner,
-.metric-grid > *,
-.heading-context,
-.demo-tour-card,
-.export-dialog,
-.chip,
-.bar-track,
-.bar-fill,
-.plan-actions > *,
-.page-heading,
-.control-cluster select {
-  border-radius: 2px !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
+body button,
+body input,
+body select,
+body .button,
+body .segmented,
+body .segmented button,
+body .panel,
+body .card,
+body .kpi,
+body .topo-stage,
+body .save-bar,
+body .tool-button,
+body .status-banner,
+body .metric-grid > *,
+body .heading-context,
+body .demo-tour-card,
+body .export-dialog,
+body .chip,
+body .bar-track,
+body .bar-fill,
+body .plan-actions > *,
+body .page-heading,
+body .control-cluster select,
+body .comparison-results p,
+body .import-details {
+  border-radius: 2px;
+  box-shadow: none;
+  backdrop-filter: none;
 }
-button,
-.button,
-input,
-select {
+body button,
+body .button,
+body input,
+body select {
   border-color: #aab7c0;
   background: #fff;
 }
-button.primary,
-button.primary:hover:not(:disabled) {
+body button.primary,
+body button.primary:hover:not(:disabled) {
   background: #185477;
   border-color: #185477;
   color: white;
 }
-button.active,
-.segmented button.active,
-.tool-card.active {
+body button.active,
+body .segmented button.active,
+body .tool-button.active {
   background: #e2edf6;
   color: #103d5a;
   border-color: #42799b;
 }
-.panel,
-.card,
-.kpi,
-.page-heading,
-.save-bar {
+body .panel,
+body .card,
+body .kpi,
+body .page-heading,
+body .save-bar,
+body .demo-tour-card,
+body .export-dialog {
   background: #fff;
   border: 1px solid #c8d1d7;
 }
-.page-heading {
+body .page-heading {
   min-height: 0;
   padding: 16px 20px;
 }
-.page-heading h1,
-.impact-header h1 {
+body .page-heading h1,
+body .impact-header h1 {
   font:
     600 clamp(24px, 3vw, 38px) / 1.12 Inter,
     system-ui,
     sans-serif;
   letter-spacing: -0.035em;
 }
-.topo-stage {
+body .topo-stage {
   background: #dbe1e3;
 }
-.status-banner {
+body .status-banner {
   background: #eff4f7;
   border-color: #b9ccd8;
 }
-.kpi-strip,
-.workspace,
-.sidebar-stack {
+body .kpi-strip,
+body .workspace,
+body .sidebar-stack {
   gap: 8px;
 }
-.kpi {
+body .kpi {
   padding: 10px 14px;
+}
+.sidebar-stack .panel {
+  border-radius: 2px;
 }
 .atlas-head {
   display: flex;

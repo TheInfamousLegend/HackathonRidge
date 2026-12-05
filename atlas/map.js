@@ -206,8 +206,23 @@ export function createMap(host, data, buildings, onSelect) {
   resize();
   let pressed = null,
     active = null;
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("pointerdown", (e) => {
     pressed = e.button === 0 ? [e.clientX, e.clientY] : null;
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.buttons) return;
+    const r = canvas.getBoundingClientRect(),
+      ray = new T.Raycaster();
+    ray.setFromCamera(
+      new T.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        1 - ((e.clientY - r.top) / r.height) * 2,
+      ),
+      camera,
+    );
+    const hit = ray.intersectObjects(meshes, false)[0];
+    canvas.style.cursor = hit ? "pointer" : "grab";
   });
   canvas.addEventListener("pointerup", (e) => {
     if (
@@ -270,14 +285,18 @@ export function createMap(host, data, buildings, onSelect) {
     dispose() {
       obs.disconnect();
       controls.dispose();
+      const materials = new Set();
       scene.traverse((obj) => {
         obj.geometry?.dispose();
-        obj.material?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => materials.add(m));
+        else if (obj.material) materials.add(obj.material);
       });
+      materials.add(neutral);
+      materials.add(accent);
+      materials.forEach((m) => m.dispose());
       mapTexture.dispose();
-      sun.shadow.dispose();
+      sun.shadow.map?.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
     },
   };
 }
