@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Home · Groveform</title>
+<title>Sign in · Groveform</title>
 <style>
 :root { --plum:#5C0029; --mint:#ACF7C1; --water:#94BFBE; --slate:#857C8D; --berry:#894369; --ink:#352b31; --muted:#665c61; --line:#dedbd6; --paper:#faf9f5 }
 * { box-sizing:border-box }
@@ -51,9 +51,39 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 .art.c { background-size:80% 160%; filter:hue-rotate(18deg) }
 .section-title { margin:28px 0 12px }
 @media(max-width:760px){header{flex-wrap:wrap;gap:8px}nav{order:3;width:100%}nav a{padding:6px 8px}.hero{grid-template-columns:1fr}.map{min-height:95px}.columns{grid-template-columns:1fr}main{padding:20px 4vw}}
+[hidden] { display:none !important }
+.signin { display:grid; grid-template-columns:1fr 1fr; min-height:100vh; min-height:100svh }
+.signin-left { padding:clamp(24px,4vw,72px); display:flex; flex-direction:column; gap:40px }
+.signin .brand { color:var(--plum); align-self:flex-start }
+.signin .mark { background-color:var(--plum); border-color:var(--plum) }
+.signin-form { width:100%; max-width:410px; margin:auto; padding-block:30px }
+.signin h1 { margin:8px 0 12px; font-size:clamp(48px,5.2vw,84px) }
+.signin-form label { display:block; font-weight:600; margin:18px 0 7px }
+.signin-form input { box-sizing:border-box; width:100%; padding:13px; border:1px solid #afa5ab; border-radius:7px; background:white; color:var(--ink) }
+.password-field { position:relative }
+.password-field input { padding-right:76px }
+.password-field button { position:absolute; right:6px; top:50%; transform:translateY(-50%); border:0; font-weight:600; font-size:.88rem }
+.signin-form .primary { width:100%; margin:18px 0; padding:12px; font-weight:600 }
+.demo-note { border-top:1px solid var(--line); padding-top:14px; font-size:.92rem }
+.demo-note button { margin:10px 0 0; font-size:.92rem; background:transparent }
+.form-error { color:var(--plum); font-weight:600 }
+.park { margin:0; position:relative; background:#506b58; min-height:100%; overflow:hidden }
+.park img { position:absolute; width:100%; height:100%; object-fit:cover }
+.park figcaption { position:absolute; bottom:0; inset-inline:0; padding:64px 6% 6%; background:linear-gradient(transparent,#102216c9); color:white; font:italic clamp(21px,2vw,32px) Georgia,serif }
+.signout { background:transparent; color:white; border-color:#b8899f; padding:6px 10px }
+@media(max-width:760px){.signin {grid-template-columns:1fr}.signin-left{gap:12px}.signin-form {padding:22px 0}.park{height:36vh;min-height:220px}.park img{object-position:50% 60%}}
 </style></head>
-<body><header><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div><nav aria-label="Workspace sections"></nav><span class="avatar" aria-label="Groveform workspace">GF</span></header>
-<main id="content"></main>
+<body><section class="signin" id="signin" aria-labelledby="welcome">
+<div class="signin-left"><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div>
+<form class="signin-form" id="login-form">
+<h1 id="welcome">Welcome back.</h1><p>Sign in to your greenspace design studio.</p>
+<label for="email">Demo email</label><input id="email" type="email" required autocomplete="off" placeholder="designer@groveform.example">
+<label for="password">Demo password</label><div class="password-field"><input id="password" type="password" required autocomplete="off" placeholder="Enter the demo password"><button type="button" id="reveal" aria-controls="password" aria-pressed="false">Show</button></div>
+<p role="alert" class="form-error" id="login-error"></p><button class="primary" type="submit">Sign in</button>
+<div class="demo-note"><p>Try the studio with the shared demo account.</p><button type="button" id="fill-demo">Fill demo credentials</button></div>
+</form></div><figure class="park"><img src="urban-park.jpg" alt="Curving paths weave through a planted urban park with a skyline beyond the trees."><figcaption>Urban park concept</figcaption></figure></section>
+<header hidden><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div><nav aria-label="Workspace sections"></nav><span class="avatar" aria-label="Groveform workspace">GF</span><button class="signout" id="signout">Sign out</button></header>
+<main id="content" hidden></main>
 <script>
 'use strict';
 const pages = {home:'Home', modeling:'Modeling', explore:'Explore projects', friends:'Friends', files:'Your files'};
@@ -182,7 +212,56 @@ function directory(page) {
 }
 const nav = document.querySelector('nav');
 for (const [id,title] of Object.entries(pages)) nav.append(link(title,id));
+let signedIn = false;
+const login = document.querySelector('#signin');
+const loginForm = document.querySelector('#login-form');
+const email = document.querySelector('#email');
+const password = document.querySelector('#password');
+const reveal = document.querySelector('#reveal');
+const error = document.querySelector('#login-error');
+const demoEmail = 'designer@groveform.example';
+const demoPassword = 'ParkStudio';
+function showPassword(visible) {
+  password.type = visible ? 'text' : 'password';
+  reveal.textContent = visible ? 'Hide' : 'Show';
+  reveal.setAttribute('aria-pressed',String(visible));
+}
+reveal.onclick = () => showPassword(password.type === 'password');
+document.querySelector('#fill-demo').onclick = () => {
+  email.value = demoEmail;
+  password.value = demoPassword;
+  error.textContent = '';
+  loginForm.querySelector('[type=submit]').focus();
+};
+loginForm.oninput = () => { error.textContent = ''; };
+loginForm.onsubmit = event => {
+  event.preventDefault();
+  if (email.value.trim().toLowerCase() !== demoEmail || password.value !== demoPassword) {
+    error.textContent = 'Use the demo account below to sign in.';
+    return;
+  }
+  loginForm.reset();
+  showPassword(false);
+  signedIn = true;
+  location.hash = 'home';
+  render();
+  nav.firstElementChild.focus();
+};
+document.querySelector('#signout').onclick = () => {
+  signedIn = false;
+  location.hash = '';
+  render();
+  email.focus();
+};
 function render() {
+  login.hidden = signedIn;
+  document.querySelector('header').hidden = !signedIn;
+  main.hidden = !signedIn;
+  if (!signedIn) {
+    main.replaceChildren();
+    document.title = 'Sign in · Groveform';
+    return;
+  }
   const id = location.hash.slice(1);
   const page = Object.hasOwn(pages,id) ? id : 'home';
   document.title = pages[page] + ' · Groveform';
@@ -199,3 +278,4 @@ window.addEventListener('hashchange',render);
 window.addEventListener('storage',render);
 render();
 </script></body></html>
+
