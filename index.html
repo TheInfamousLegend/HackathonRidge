@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -78,7 +78,7 @@ a:focus-visible,button:focus-visible,input:focus-visible { outline:3px solid var
 header :focus-visible { outline-color:var(--mint) }
 .model-views { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px }
 .model-views [aria-current="page"] { background:var(--plum); color:white }
-</style><link rel="stylesheet" href="planner.css"><script defer src="cube-studio.js"></script></head>
+</style><link rel="stylesheet" href="planner.css"><script defer src="city-layout.js"></script><script defer src="green-studio.js"></script></head>
 <body><section class="signin" id="signin" aria-labelledby="welcome">
 <div class="signin-left"><div class="brand"><i class="mark" aria-hidden="true"></i>Groveform</div>
 <form class="signin-form" id="login-form">
@@ -249,7 +249,7 @@ function directory(page) {
 }
 const nav = document.querySelector('nav');
 for (const [id,title] of Object.entries(pages)) nav.append(link(title,id));
-let signedIn = location.hash === '#modeling';
+let signedIn = ['#modeling','#modeling/green','#modeling/cube'].includes(location.hash);
 document.querySelector('#demo').onclick=()=>{signedIn=true; location.hash='modeling'; render();};
 const login = document.querySelector('#signin');
 const loginForm = document.querySelector('#login-form');
@@ -285,7 +285,7 @@ document.querySelector('#signout').onclick = () => {
   render();
   email.focus();
 };
-const cubeEditor = document.createElement('cube-studio');
+const greenEditor = document.createElement('green-studio');
 function render() {
   login.hidden = signedIn;
   document.querySelector('header').hidden = !signedIn;
@@ -296,7 +296,7 @@ function render() {
     return;
   }
   const id = location.hash.slice(1);
-  const page = id === 'modeling/cube' ? 'modeling' : Object.hasOwn(pages,id) ? id : 'home';
+  const page = ['modeling/green','modeling/cube'].includes(id) ? 'modeling' : Object.hasOwn(pages,id) ? id : 'home';
   document.title = pages[page] + ' · Groveform';
   for (const anchor of nav.children) {
     if (anchor.hash === '#' + page) anchor.setAttribute('aria-current','page');
@@ -310,13 +310,13 @@ function render() {
     views.setAttribute('role','group');
     views.setAttribute('aria-label','Modeling tools');
     const planner = link('City planner','modeling','button');
-    const cube = link('Cube studio','modeling/cube','button');
-    const showCube = id === 'modeling/cube';
-    (showCube ? cube : planner).setAttribute('aria-current','page');
-    views.append(planner,cube);
+    const green = link('Greenspace studio','modeling/green','button');
+    const showGreen = ['modeling/green','modeling/cube'].includes(id);
+    (showGreen ? green : planner).setAttribute('aria-current','page');
+    views.append(planner,green);
     const workspace = node('section');
     main.append(views,workspace);
-    if (showCube) workspace.append(cubeEditor);
+    if (showGreen) workspace.append(greenEditor);
     else renderPlanner(workspace);
   }
   else directory(page);
