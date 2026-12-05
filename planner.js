@@ -72,6 +72,7 @@ let cachedTopo = null;
 let cachedTopoKey = "";
 let shadeCache = new Map();
 let liveRefs = null;
+let plannerMount = null;
 let impactFilter = "";
 let impactSort = { key: "spentCAD", dir: -1 };
 
@@ -121,14 +122,14 @@ export function openOption(id) {
   if (!saved) throw Error("Missing saved plan");
   start(saved.plan, saved.name, id);
   location.hash = "planner";
-  renderPlanner(document.querySelector("#content"));
+  renderPlanner(plannerMount || document.querySelector("#content"));
 }
 export function openGrove(file, beds) {
   const result = importGroveFile(file, newPlan("speers"), beds);
   start(result.plan, file.name);
   imported = { total: file.items.length, skipped: result.skipped, items: file.items };
   location.hash = "planner";
-  renderPlanner(document.querySelector("#content"));
+  renderPlanner(plannerMount || document.querySelector("#content"));
 }
 
 function getTopoModel() {
@@ -223,7 +224,7 @@ function changeClimateOrBudget(key, value) {
 
 function refreshPlannerLive() {
   if (!liveRefs || !document.body.contains(liveRefs.root)) {
-    renderPlanner(document.querySelector("#content"));
+    renderPlanner(plannerMount || document.querySelector("#content"));
     return;
   }
   const result = simulate(plan);
@@ -400,7 +401,7 @@ async function savePlan(copy) {
     notice = error.message;
     noticeKind = "error";
   }
-  renderPlanner(document.querySelector("#content"));
+  renderPlanner(plannerMount || document.querySelector("#content"));
 }
 
 /* ---------- Primary 3D Topographic Interactive Stage (Replaces 2D Grid) ---------- */
@@ -914,6 +915,7 @@ function build3DStage(result, readoutEl) {
 }
 
 export function renderPlanner(main) {
+  plannerMount = main;
   const result = simulate(plan);
   const meta = DISTRICT_TOPO_META[plan.district];
 

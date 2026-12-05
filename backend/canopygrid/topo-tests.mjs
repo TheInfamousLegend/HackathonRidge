@@ -53,6 +53,11 @@ test('Backend API serves frontend, districts, 3D topography, plans CRUD, and sha
     const jsRes = await fetch(`${base}/planner.js`);
     assert.equal(jsRes.status, 200);
 
+    for (const asset of ['/cube-studio.html', '/cube-studio.js', '/urban-park.jpg', '/parks/alder.jpg']) {
+      const response = await fetch(`${base}${asset}`);
+      assert.equal(response.status, 200, `${asset} should be served`);
+    }
+
     const viewerRes = await fetch(`${base}/viewer`);
     assert.equal(viewerRes.status, 200);
     const viewerHtml = await viewerRes.text();

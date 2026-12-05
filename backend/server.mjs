@@ -245,7 +245,11 @@ export function createApiServer(options = {}) {
       (path === '/index.html' ||
         path === '/planner.css' ||
         path === '/planner.js' ||
+        path === '/cube-studio.html' ||
+        path === '/cube-studio.js' ||
+        path === '/urban-park.jpg' ||
         path === '/backend/viewer/index.html' ||
+        path.startsWith('/parks/') ||
         path.startsWith('/backend/canopygrid/browser/'))
     ) {
       return serveStatic(path, response);
